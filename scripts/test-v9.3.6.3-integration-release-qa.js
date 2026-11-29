@@ -861,6 +861,7 @@ function createActualConversationRig({ label, responderIds = [OWNER_ID], generat
       trustedPlayerAnchorId: PLAYER_ID,
       directCounterpartIds: [PLAYER_ID],
       activeParticipantIds: [...(currentTurn?.activeParticipantIds || [])],
+      allowOffstageNameRecall: true,
       conversationId: conversation.id,
       sceneRevision: sceneRevision(gameData),
       turnEpoch: conversation.turnEpoch,
@@ -1192,8 +1193,11 @@ async function testActualConversationLogicalFollowupBinding() {
     await rig.conversation.sendMessage("你以前和玛蒂尔达关系如何？");
     await rig.waitForQueue();
     const initial = rig.sourceContexts.at(-1).context;
-    assert.equal(initial.thirdPersonDecision.level, "L1", "the named historical relationship query must authorize L1");
+    assert.equal(initial.thirdPersonDecision.level, "L2", "a uniquely named offstage historical target promotes L1 to L2");
+    assert.equal(initial.thirdPersonDecision.reasonCode, "OFFSTAGE_NAMED_HISTORY");
     assert.deepEqual(initial.thirdPersonDecision.targetCharacterIds, [TARGET_ID]);
+    assert(rig.successfulAttempts.at(-1).hasOriginalSource,
+      "the promoted offstage historical query must include authorized source background");
 
     await rig.conversation.sendMessage("那后来呢？");
     await rig.waitForQueue();
@@ -1232,7 +1236,7 @@ async function testActualConversationLogicalFollowupBinding() {
     assert.equal(expired.thirdPersonDecision.level, "L0",
       "the follow-up binding must expire after the immediate next logical turn");
     assert.equal(rig.successfulAttempts.at(-1).logicalTurnEpoch, 3);
-    return { namedHistory: "L1", immediateFollowup: "L1", followupRegeneration: "L1",
+    return { namedOffstageHistory: "L2", immediateFollowup: "L1", followupRegeneration: "L1",
       followupPhysicalAttempts: [2, 3], logicalTurns: [2, 2, 3], expiredNextTurn: "L0" };
   } finally {
     rig.test.cleanup();
@@ -1240,9 +1244,21 @@ async function testActualConversationLogicalFollowupBinding() {
 }
 
 async function testActualConversationRouteLevelsAndForgetGuard() {
-  const runAccessCase = async ({ label, query, expectedLevel }) => {
+  const runAccessCase = async ({ label, query, expectedLevel, expectedReasonCode = null,
+    presentTarget = false, duplicateMatilda = false, priorNpcUtterance = null, noTemporalWindow = false }) => {
     const rig = createActualConversationRig({ label, responderIds: [OWNER_ID] });
     try {
+      if (presentTarget) {
+        rig.conversation.selectedCharacterIds.add(TARGET_ID);
+        rig.conversation.presentCharacterIds.add(TARGET_ID);
+        rig.conversation.waitingCharacterIds.delete(TARGET_ID);
+      }
+      if (duplicateMatilda) {
+        rig.gameData.characters.get(OTHER_TARGET_ID).shortName = "玛蒂尔达";
+        rig.gameData.characters.get(OTHER_TARGET_ID).fullName = "玛蒂尔达";
+      }
+      if (priorNpcUtterance) rig.conversation.messages.push({ id: -1, role: "assistant",
+        speakerCharacterId: OWNER_ID, content: priorNpcUtterance });
       await rig.conversation.sendMessage(query);
       await rig.waitForQueue();
       assert.equal(rig.successfulAttempts.length, 1, label + ": actual Conversation should send exactly one successful synthetic request");
@@ -1250,6 +1266,12 @@ async function testActualConversationRouteLevelsAndForgetGuard() {
       assert(context, label + ": actual MemoryEngine retrieval should run inside respondAs");
       assert.equal(context.thirdPersonDecision.level, expectedLevel,
         label + ": actual responder route level, reason=" + String(context.thirdPersonDecision?.reasonCode || "unknown"));
+      if (expectedReasonCode) assert.equal(context.thirdPersonDecision.reasonCode, expectedReasonCode,
+        label + ": actual route should expose the expected authorization reason");
+      if (noTemporalWindow) {
+        assert.equal(context.temporal?.requested, false, label + ": offstage name background must not add a temporal window");
+        assert.equal(context.temporal?.targetGameYear ?? null, null, label + ": future wording must not select a game year");
+      }
       const reads = thirdPersonCalls(rig.ledgerCalls, "reads").length;
       const resolves = thirdPersonCalls(rig.ledgerCalls, "resolves").length;
       const items = (context.pairMemoryItems || []).filter(item => ["third_direct_pair", "third_cross_pair"].includes(item.routeKind));
@@ -1264,6 +1286,11 @@ async function testActualConversationRouteLevelsAndForgetGuard() {
         assert.equal(resolves, 0, label + ": actual L1 Conversation must not open third-person source prose");
         assert(rig.successfulAttempts[0].hasLastYearIndex, label + ": actual L1 Prompt must include the relevant ledger matter");
         assert(!rig.successfulAttempts[0].hasOriginalSource, label + ": actual L1 Prompt must contain no source prose");
+      } else if (expectedLevel === "L2") {
+        assert(reads > 0, label + ": actual L2 Conversation must query the PairLedger index");
+        assert(Math.max(resolves, Number(context.pairMemoryMetrics?.totalSourceResolveAttemptCount) || 0) <= 2,
+          label + ": actual L2 source resolution must remain capped at two attempts");
+        assert(rig.successfulAttempts[0].hasOriginalSource, label + ": actual L2 Prompt must include the source background");
       }
       return { level: expectedLevel, thirdPersonReads: reads, thirdPersonSourceResolves: resolves,
         successfulSyntheticSends: rig.successfulAttempts.length };
@@ -1271,10 +1298,29 @@ async function testActualConversationRouteLevelsAndForgetGuard() {
       rig.test.cleanup();
     }
   };
-  const futurePlan = await runAccessCase({ label: "conversation-future-plan-l0",
-    query: "等明年以后你准备如何安排玛蒂尔达？", expectedLevel: "L0" });
+  const futurePlan = await runAccessCase({ label: "conversation-future-offstage-name-l2",
+    query: "以后你打算怎样面对玛蒂尔达？", expectedLevel: "L2",
+    expectedReasonCode: "OFFSTAGE_NAME_MENTION", noTemporalWindow: true });
+  const neutralOffstageName = await runAccessCase({ label: "conversation-neutral-offstage-name-l2",
+    query: "玛蒂尔达", expectedLevel: "L2", expectedReasonCode: "OFFSTAGE_NAME_MENTION", noTemporalWindow: true });
+  const naturalMeeting = await runAccessCase({ label: "conversation-natural-past-meeting-l2",
+    query: "你和玛蒂尔达是怎么认识的？", expectedLevel: "L2" });
+  const naturalDispute = await runAccessCase({ label: "conversation-natural-past-dispute-l2",
+    query: "你和玛蒂尔达那次的争执是怎么回事？", expectedLevel: "L2" });
+  const namedOffstageHistory = await runAccessCase({ label: "conversation-named-offstage-history-l2",
+    query: "你以前和玛蒂尔达关系如何？", expectedLevel: "L2", expectedReasonCode: "OFFSTAGE_NAMED_HISTORY" });
   const relationship = await runAccessCase({ label: "conversation-relationship-l1",
-    query: "你以前和玛蒂尔达关系如何？", expectedLevel: "L1" });
+    query: "你以前和玛蒂尔达关系如何？", expectedLevel: "L1", presentTarget: true });
+  const presentNeutralName = await runAccessCase({ label: "conversation-present-neutral-name-l0",
+    query: "玛蒂尔达", expectedLevel: "L0", presentTarget: true });
+  const explicitDenial = await runAccessCase({ label: "conversation-explicit-denial-l0",
+    query: "不要提起玛蒂尔达的旧事。", expectedLevel: "L0" });
+  const quotedOnly = await runAccessCase({ label: "conversation-quoted-only-offstage-history-l0",
+    query: "“你和玛蒂尔达是怎么认识的？”", expectedLevel: "L0" });
+  const ambiguousName = await runAccessCase({ label: "conversation-same-name-offstage-ambiguous-l0",
+    query: "玛蒂尔达", expectedLevel: "L0", duplicateMatilda: true });
+  const npcUtteranceOnly = await runAccessCase({ label: "conversation-npc-utterance-name-does-not-trigger-l0",
+    query: "今天天气如何？", priorNpcUtterance: "我和玛蒂尔达是怎么认识的？", expectedLevel: "L0" });
 
   let forgetStatus = null;
   const rig = createActualConversationRig({ label: "conversation-forget-before-send", responderIds: [OWNER_ID],
@@ -1298,7 +1344,9 @@ async function testActualConversationRouteLevelsAndForgetGuard() {
     assert(rig.sourceContexts[0]?.context?.pairMemorySources?.some(source =>
       source.routeKind === "third_person_source" && source.memory?.content?.includes(ORIGINAL_SOURCE)),
     "the guard test must first build a real pre-Forget source-backed context");
-    return { futurePlan, relationship, forgottenBeforeTransport: true, successfulSendsAfterForget: 0 };
+    return { futurePlan, neutralOffstageName, naturalMeeting, naturalDispute, namedOffstageHistory, relationship,
+      presentNeutralName, explicitDenial, quotedOnly, ambiguousName, npcUtteranceOnly,
+      forgottenBeforeTransport: true, successfulSendsAfterForget: 0 };
   } finally {
     rig.test.cleanup();
   }

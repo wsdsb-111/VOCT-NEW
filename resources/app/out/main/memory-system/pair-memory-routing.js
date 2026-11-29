@@ -20,8 +20,9 @@ const EVENT_AFTER_RECALL_PATTERN = /(?:发生了?什么|发生过什么|怎么�
 const COMPLETED_ASPECT_PATTERN = /(?:发生|见|遇到|经历|改变|变化|处理|相处)(?:了|过)|(?:已经|曾经).{0,8}(?:发生|见|经历|改变|变化|处理|相处)/u;
 const TIME_PATTERN = /哪一年|何时|什么时候|\d{3,6}\s*年|当年|那年/u;
 const RELATIONSHIP_PATTERN = /记得|认识|关系|相处|交情|如何|怎么样|什么样/u;
+const SHARED_PAST_DETAIL_PATTERN = /(?:怎么|如何|怎样)(?:才|会)?(?:相识|结识|认识|结交|结怨|反目)的|(?:那次|上次|那回|上回|初次见面|第一次见面).{0,24}(?:怎么回事|怎么了|发生了什么|结果如何|是怎么处理的|经过)|(?:交情|恩怨)(?:是)?(?:从何而来|怎么来的)/u;
 const ELLIPTICAL_FOLLOWUP_PATTERN = /^(?:(?:那|那么)?(?:(?:他|她|他们|她们|它|这件事|那件事|这个约定)?(?:后来|之后|接下来))|(?:他|她|他们|她们|它)?(?:后来|之后|然后)|这件事|那件事|这个约定)(?:呢|如何|怎么样|怎么了|发生了什么)?[？?。！!…]*$/u;
-const ROUTE_SCHEMA_VERSION = "v9363-third-person-route-3";
+const ROUTE_SCHEMA_VERSION = "v985-third-person-route-4";
 
 function validId(value) {
   const id = Number(value);
@@ -202,13 +203,16 @@ function classifyIntentClause(text) {
   if (eventAfterRecall.matched) historicalEvidence.push("EVENT_AFTER_RECALL");
   if (eventAfterRecall.completed) historicalEvidence.push("COMPLETED_ASPECT");
   if (explicitHistoryQuestion) historicalEvidence.push("HISTORY_QUESTION");
+  const sharedPastDetail = SHARED_PAST_DETAIL_PATTERN.test(text);
+  if (sharedPastDetail) historicalEvidence.push("SHARED_PAST_DETAIL");
   const futureEvidence = [];
   if (FUTURE_DEPENDENCY_PATTERN.test(text)) futureEvidence.push("FUTURE_DEPENDENCY");
   if (CURRENT_FUTURE_PATTERN.test(text) || FUTURE_PLAN_PATTERN.test(text) || REMINDER_PATTERN.test(text)
     || !historicalEvidence.length && PLAN_ACTION_PATTERN.test(text)) {
     if (!futureEvidence.includes("FUTURE_DEPENDENCY")) futureEvidence.push("CURRENT_OR_PLAN_ANCHOR");
   }
-  const mayRequestSourceDetail = historicalEvidence.length > 0 && !futureEvidence.length && DETAIL_PATTERN.test(text);
+  const mayRequestSourceDetail = historicalEvidence.length > 0 && !futureEvidence.length
+    && (sharedPastDetail || DETAIL_PATTERN.test(text));
   if (denialScope) return { text, kind: "DENIAL", historicalEvidence, futureEvidence, denialScope, explicitHistoryQuestion, mayRequestSourceDetail: false };
   if (historicalEvidence.length && !futureEvidence.length) {
     return { text, kind: "PAST_HISTORY", historicalEvidence, futureEvidence, denialScope, explicitHistoryQuestion,
@@ -262,7 +266,7 @@ function isValidBinding(binding, { ownerId, playerAnchorId, trustedPlayerTurn })
 
 function classifyThirdPersonHistoryRequest({ trustedPlayerTurn = null, ownerId, playerAnchorId,
   resolvedTargets = [], deniedTargetCharacterIds = [], denialScopeAmbiguous = false,
-  targetScopedDenial = false, conversationBinding = null } = {}) {
+  targetScopedDenial = false, conversationBinding = null, offstageNameTargets = [] } = {}) {
   const owner = validId(ownerId);
   const player = validId(playerAnchorId);
   const turn = trustedPlayerTurn;
@@ -336,7 +340,14 @@ function classifyThirdPersonHistoryRequest({ trustedPlayerTurn = null, ownerId, 
     && temporalIntent.clauses.some(clause => clause.kind === "PAST_HISTORY" && clause.mayRequestSourceDetail);
   const timeFocused = detailRequested && TIME_PATTERN.test(temporalIntent.historicalText);
   const relationshipIntent = RELATIONSHIP_PATTERN.test(temporalIntent.historicalText);
+  const offstageNames = normalizeTargets(offstageNameTargets);
+  const namedOffstage = new Set(!hasDenialScope && !offstageNames.ambiguous
+    ? offstageNames.ids.filter(id => id !== owner && id !== player && !deniedIds.has(id)) : []);
   if (!hasHistoricalIntent) {
+    if (namedOffstage.size && ["NONE", "CURRENT_FUTURE"].includes(temporalIntent.kind)) {
+      return { ...decision, level: "L2", targetCharacterIds: [...namedOffstage], targetEvidence: "UNIQUE_ALIAS",
+        historyIntent: "OFFSTAGE_NAME_BACKGROUND", reasonCode: "OFFSTAGE_NAME_MENTION" };
+    }
     decision.reasonCode = temporalIntent.kind === "FOLLOWUP" ? "FOLLOWUP_BINDING_EXPIRED"
       : denialDetected ? "DENIAL_OR_CURRENT_ONLY"
         : temporalIntent.kind === "AMBIGUOUS" ? "AMBIGUOUS_TEMPORAL_CLAUSE" : "NO_HISTORICAL_INTENT";
@@ -352,10 +363,17 @@ function classifyThirdPersonHistoryRequest({ trustedPlayerTurn = null, ownerId, 
     return decision;
   }
 
-  decision.level = detailRequested ? "L2" : "L1";
+  const namedHistoricalTargets = !validFollowup && targetEvidence === "UNIQUE_ALIAS"
+    && targetResolution.ids.every(id => namedOffstage.has(id));
+  decision.level = detailRequested || namedHistoricalTargets ? "L2" : "L1";
   decision.targetCharacterIds = targetResolution.ids;
   decision.targetEvidence = targetEvidence;
   decision.explicitSourceDetailRequested = detailRequested;
+  if (!detailRequested && namedHistoricalTargets) {
+    decision.historyIntent = "OFFSTAGE_NAMED_HISTORY";
+    decision.reasonCode = "OFFSTAGE_NAMED_HISTORY";
+    return decision;
+  }
   decision.historyIntent = timeFocused ? "TIME_FOCUSED"
     : detailRequested ? "DETAIL" : relationshipIntent ? "RELATIONSHIP" : "PAST_EVENT";
   decision.reasonCode = detailRequested ? "EXPLICIT_HISTORY_DETAIL" : "EXPLICIT_HISTORY_REQUEST";

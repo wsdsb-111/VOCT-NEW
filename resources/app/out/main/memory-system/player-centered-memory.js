@@ -174,9 +174,9 @@ function resolveHistoryDecision(engine, options, state, memories) {
   let denialScopeAmbiguous = false;
   let hasTargetScopedDenial = false;
   for (const clause of temporalIntent.clauses) {
-    const negation = /别|不要|不必|不用|无需|不想|暂时不/u.exec(clause.text);
+    const negation = /别|不要|不必|不用|无需|不想|暂时不|不(?=(?:再)?(?:提|谈|说|讲|回忆|回想|查|翻))/u.exec(clause.text);
     const remainder = negation ? clause.text.slice(negation.index + negation[0].length) : "";
-    const talkAction = /谈|说|讲|提起/u.exec(remainder);
+    const talkAction = /谈|说|讲|提|回忆|回想|查|翻/u.exec(remainder);
     const targetScopedTalkDenial = !clause.denialScope && !!talkAction && talkAction.index <= 12;
     if (!clause.denialScope && !targetScopedTalkDenial) continue;
     const ids = engine.mentionTracker.findMentionedCharacterIds([{ role: "user", content: clause.text }], {
@@ -213,12 +213,24 @@ function resolveHistoryDecision(engine, options, state, memories) {
       : [];
   const ambiguous = explicitAmbiguous || engine.mentionTracker.lastScanUnresolved === true
     || relationRequested && !kinshipResolved && /AMBIGUOUS|CONFLICT|INCOMPLETE/u.test(relation.status);
+  const activeIds = new Set((options.activeParticipantIds || []).map(Number));
+  const offstageNameTargets = options.allowOffstageNameRecall === true && query
+    && activeIds.has(ownerId) && activeIds.has(playerId) && !ambiguous
+    ? engine.mentionTracker.findMentionedCharacterIds([{ role: "user", content: query }], {
+      // Build the index with present people too, so a shared name remains ambiguous.
+      candidates: profiles.map(({ id, name, firstName, shortName, fullName, nickname }) => ({
+        id, name, firstName, nickname, mentionAliases: [shortName, fullName]
+      })),
+      excludedIds: [ownerId, playerId], resolveCoreference: false
+    }).filter(id => !activeIds.has(id)) : [];
   const decision = classifyThirdPersonHistoryRequest({ ownerId, playerAnchorId: playerId,
     trustedPlayerTurn: currentPlayerTurn,
     deniedTargetCharacterIds: [...deniedTargetIds], denialScopeAmbiguous, targetScopedDenial: hasTargetScopedDenial,
     resolvedTargets: ambiguous ? [{ ambiguous: true }] : targetIds.map(characterId => ({ characterId,
       evidence: kinshipResolved ? "KINSHIP_UNIQUE" : "UNIQUE_ALIAS" })),
-    conversationBinding: state.historyBinding || null });
+    conversationBinding: state.historyBinding || null,
+    offstageNameTargets: engine.mentionTracker.lastScanUnresolved ? []
+      : offstageNameTargets.map(characterId => ({ characterId, evidence: "UNIQUE_ALIAS" })) });
   if (decision.level !== "L0" && !kinshipResolved && !explicitIds.length && targetIds.length && focusValid) decision.targetEvidence = "BOUND_FOLLOWUP";
   if (currentPlayerTurn?.trusted === true && query && state.namedTargetFocus?.turnEpoch !== options.turnEpoch) {
     state.namedTargetFocus = explicitTargetIds.length === 1 && !ambiguous
@@ -227,14 +239,15 @@ function resolveHistoryDecision(engine, options, state, memories) {
       : decision.level !== "L0" && focusValid ? focus : null;
     if (state.namedTargetFocus) state.namedTargetFocus.routeSchemaVersion = ROUTE_SCHEMA_VERSION;
   }
-  if (decision.level !== "L0" && decision.targetEvidence !== "BOUND_FOLLOWUP") state.historyBinding = {
+  if (decision.level !== "L0" && decision.reasonCode !== "OFFSTAGE_NAME_MENTION" && decision.targetEvidence !== "BOUND_FOLLOWUP") state.historyBinding = {
     responderId: ownerId, playerAnchorId: playerId, targetCharacterIds: decision.targetCharacterIds,
     authorizedTurnEpoch: options.turnEpoch, expiresAfterTurnEpoch: options.turnEpoch + 1,
     authorizedLogicalTurnEpoch: currentPlayerTurn?.logicalTurnEpoch ?? null,
     conversationId: options.conversationId, sceneRevision: options.sceneRevision,
     routeSchemaVersion: ROUTE_SCHEMA_VERSION
   };
-  else if (decision.level === "L0" && decision.reasonCode !== "NO_TRUSTED_PLAYER_TURN") state.historyBinding = null;
+  else if ((decision.level === "L0" && decision.reasonCode !== "NO_TRUSTED_PLAYER_TURN")
+    || decision.reasonCode === "OFFSTAGE_NAME_MENTION") state.historyBinding = null;
   return { decision, query: temporalIntent.kind === "PAST_HISTORY" ? temporalIntent.historicalText : query,
     profiles, mentionedTargetIds: targetIds, ambiguous, temporalIntentKind: temporalIntent.kind,
     targetResolution: ambiguous ? "TARGET_AMBIGUOUS" : kinshipResolved ? "KINSHIP_UNIQUE"
@@ -275,7 +288,7 @@ function retrieveLegacyDetails(engine, options, query, memories, targets, profil
   for (const candidate of ranked) {
     if (sources.length >= limit || opened >= limit) break;
     const memory = candidate.memory;
-    if (!temporal.triggered && Number(candidate.reason?.query) <= 0) continue;
+    if (!options.namedBackground && !temporal.triggered && Number(candidate.reason?.query) <= 0) continue;
     const pairSources = memory.provenance?.pairLedgerSources || [];
     for (const source of pairSources) {
       if (sources.some(entry => entry.memory.memoryId === memory.memoryId)) break;
@@ -326,21 +339,26 @@ function retrieveDynamicMemory(engine, options, state, baseline, memories, rawMe
   const mixedPlayerQuery = mixedPlayerClauses.map(clause => clause.text).join("；");
   const thirdPersonQuery = mixedPlayerQuery ? temporalIntent.clauses.filter(clause => clause.kind === "PAST_HISTORY"
     && !mixedPlayerClauses.includes(clause)).map(clause => clause.text).join("；") : query;
+  const nameBackground = decision.reasonCode === "OFFSTAGE_NAME_MENTION";
+  const frozenPolicy = dynamicFreeze.usesFrozenDynamicPolicy(options);
   const messageOverhead = countMemoryBlocks([" "], countTokens) - countTokens(" ") + 1;
-  const budget = options.fullTextRequired ? Number.MAX_SAFE_INTEGER
-    : Math.max(0, options.tokenBudget - baseline.formattedTokens - messageOverhead);
-  const temporal = resolveTemporalFocus(thirdPersonQuery, state.temporalFocus || null, { currentGameDate: options.currentGameDate,
+  const heldText = nameBackground && frozenPolicy ? joinBlocks((state.frozenDynamicSources || []).map(entry => entry.frozenText)) : "";
+  const heldTokens = countMemoryBlocks([heldText], countTokens);
+  const budget = options.fullTextRequired && !nameBackground ? Number.MAX_SAFE_INTEGER
+    : Math.max(0, options.tokenBudget - baseline.formattedTokens - heldTokens - messageOverhead);
+  const temporal = resolveTemporalFocus(nameBackground ? "" : thirdPersonQuery,
+    nameBackground ? null : state.temporalFocus || null, { currentGameDate: options.currentGameDate,
     currentTotalDays: options.currentTotalDays, turnEpoch: options.turnEpoch,
     logicalTurnEpoch: decision.authorizationMessageId != null ? options.trustedPlayerTurn?.logicalTurnEpoch : null,
     conversationId: options.conversationId, sceneRevision: options.sceneRevision });
-  const frozenPolicy = dynamicFreeze.usesFrozenDynamicPolicy(options);
   const quota = frozenPolicy ? dynamicFreeze.getQuota(options.sessionRecallCache, options) : null;
   const queryKey = digest([baseline.snapshotId, query, decision.level, decision.targetCharacterIds,
     temporal.mode, temporal.primaryWindow, temporal.expansionWindow, options.sceneRevision]);
   state.pendingDynamicQueryKey = queryKey;
   const repeated = frozenPolicy && state.frozenDynamicQueryKeys?.has(queryKey);
   const temporalLimit = frozenPolicy ? repeated ? 0 : quota.remaining.temporal : 3;
-  const thirdLimit = frozenPolicy ? repeated ? 0 : quota.remaining.thirdPerson : options.fullTextRequired ? 3 : 2;
+  const thirdLimit = Math.min(frozenPolicy ? repeated ? 0 : quota.remaining.thirdPerson : options.fullTextRequired ? 3 : 2,
+    nameBackground ? decision.targetCharacterIds.length : 3);
   const dynamicKey = digest([baseline.snapshotId, options.turnEpoch, options.sceneRevision, quota?.remaining, repeated,
     options.trustedPlayerTurn?.messageId, options.currentGameDate, options.currentTotalDays,
     ROUTE_SCHEMA_VERSION, decision.queryFingerprint, decision.level, decision.targetCharacterIds, decision.reasonCode,
@@ -359,7 +377,8 @@ function retrieveDynamicMemory(engine, options, state, baseline, memories, rawMe
     store: engine.store, ownerId: Number(options.characterId), decision, entitiesProfile,
     sceneRevision: options.sceneRevision,
     campaignToken: options.campaignToken, currentGameDate: options.currentGameDate, currentTotalDays: options.currentTotalDays,
-    memories: rawMemories, query: thirdPersonQuery, temporal, excludedMemoryIds: [...excludedIds], tokenBudget: budget,
+    memories: rawMemories, query: nameBackground ? "" : thirdPersonQuery,
+    temporal, excludedMemoryIds: [...excludedIds], tokenBudget: budget,
     sourceLimit: thirdLimit, estimateTokens: countTokens
   });
   const playerHistoryRequested = options.trustedPlayerTurn?.trusted === true && !ambiguous && (mixedPlayerQuery || !mentionedTargetIds.length
@@ -372,7 +391,8 @@ function retrieveDynamicMemory(engine, options, state, baseline, memories, rawMe
     : (pair.verifiedCandidatePointers?.length || 0) + (pair.metrics.sourceKeyValidationFailedCount || 0);
   const thirdSourceLimit = thirdLimit;
   const fallback = fallbackEligible || playerHistoryRequested && !mixedPlayerQuery
-    ? retrieveLegacyDetails(engine, { ...options, rawOwnerSnapshot: rawMemories, directPairOnly: playerHistoryRequested && !fallbackEligible,
+    ? retrieveLegacyDetails(engine, { ...options, rawOwnerSnapshot: rawMemories, namedBackground: nameBackground,
+      directPairOnly: playerHistoryRequested && !fallbackEligible,
       strictTemporalAxis: fallbackEligible }, thirdPersonQuery, memories,
       fallbackEligible ? decision.targetCharacterIds : [Number(options.trustedPlayerAnchorId)], profiles, temporal,
       new Set([...excludedIds, ...pair.sources.map(entry => String(entry.memory.memoryId))]),
@@ -394,13 +414,27 @@ function retrieveDynamicMemory(engine, options, state, baseline, memories, rawMe
     fallback.rejected += playerExtra.rejected;
     fallback.opened += playerExtra.opened;
   }
-  const sources = [...pair.sources, ...fallback.sources];
+  let sources = [...pair.sources, ...fallback.sources];
+  let backgroundBudgetOmissions = 0;
   if (frozenPolicy) {
     sources.sort((left, right) => dynamicFreeze.sourceKey(left).localeCompare(dynamicFreeze.sourceKey(right)));
     for (const entry of sources) {
       entry.frozenText = engine.formatMemoryBlock(entry.routeKind === "third_person_source"
-        ? "本场已核验第三人历史摘要" : "本场已核验时间历史摘要", [entry]);
+        ? nameBackground ? "本场已核验第三人历史摘要（供理解往事，当前状态以游戏为准）"
+          : "本场已核验第三人历史摘要" : "本场已核验时间历史摘要", [entry]);
       entry.tokens = countTokens(entry.frozenText);
+    }
+    if (nameBackground) {
+      const accepted = [];
+      sources = sources.filter(entry => {
+        const nextText = joinBlocks([...accepted, entry.frozenText]);
+        if (countMemoryBlocks([nextText], countTokens) > budget) {
+          backgroundBudgetOmissions++;
+          return false;
+        }
+        accepted.push(entry.frozenText);
+        return true;
+      });
     }
   }
   const nonSummaryText = frozenPolicy && decision.level === "L1" ? pair.text : "";
@@ -410,9 +444,11 @@ function retrieveDynamicMemory(engine, options, state, baseline, memories, rawMe
     sourcePairIds: [...new Set([...(pair.metrics.scopeRevisions || []).map(entry => entry.counterpartId), ...fallback.sourcePairIds])],
     metrics: { ...pair.metrics, targetResolution, trustedPlayerTurnResolved: decision.authorizationMessageId != null,
       intentReasonCode: decision.reasonCode, thirdPersonIntentLevel: decision.level, thirdPersonTargetCount: decision.targetCharacterIds.length,
-      thirdPersonFallbackStatus: fallback.sources.length && fallbackEligible ? "LEGACY_SOURCE_FALLBACK"
+      thirdPersonFallbackStatus: backgroundBudgetOmissions && !sources.length ? "BUDGET_OMITTED"
+        : fallback.sources.length && fallbackEligible ? "LEGACY_SOURCE_FALLBACK"
         : fallback.omittedByBudget ? "BUDGET_OMITTED" : pair.fallbackStatus,
       legacyFallbackUsed: fallback.sources.length > 0 && fallbackEligible,
+      budgetOmittedCount: (pair.metrics.budgetOmittedCount || 0) + backgroundBudgetOmissions,
       legacySourceResolvedCount: fallback.opened, legacyBudgetOmittedCount: fallback.omittedByBudget,
       totalSourceResolveAttemptCount: sourceAttempts + fallback.opened,
       sourceKeyValidationFailedCount: (pair.metrics.sourceKeyValidationFailedCount || 0) + fallback.rejected,

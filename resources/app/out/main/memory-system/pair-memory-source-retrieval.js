@@ -329,7 +329,10 @@ function decisionForThirdPersonRetrieval(decision, ownerId, mode) {
   const validLevel = decision.level === "L1" || decision.level === "L2";
   const validIntent = typeof decision.historyIntent === "string" && decision.historyIntent !== "NONE";
   const validEvidence = ["EXPLICIT_ID", "UNIQUE_ALIAS", "KINSHIP_UNIQUE", "BOUND_FOLLOWUP"].includes(decision.targetEvidence);
-  const detailConsistent = decision.level === "L2" ? decision.explicitSourceDetailRequested === true
+  const namedOffstage = decision.targetEvidence === "UNIQUE_ALIAS" && decision.authorizationMessageId != null
+    && (decision.reasonCode === "OFFSTAGE_NAME_MENTION" && decision.historyIntent === "OFFSTAGE_NAME_BACKGROUND"
+      || decision.reasonCode === "OFFSTAGE_NAMED_HISTORY" && decision.historyIntent === "OFFSTAGE_NAMED_HISTORY");
+  const detailConsistent = decision.level === "L2" ? decision.explicitSourceDetailRequested === true || namedOffstage
     : decision.explicitSourceDetailRequested !== true;
   if (!validTargets || !validLevel || !validIntent || !validEvidence || decision.denialDetected === true
     || Number(decision.responderId) !== ownerId || !Number.isSafeInteger(Number(decision.playerAnchorId))
@@ -663,6 +666,8 @@ function retrieveThirdPersonHistory({ mode = "THIRD_PERSON_LEDGER", store, owner
       if (sourceResolveAttemptCount >= maxSources || resolvedSources.length >= maxSources) break;
       const { candidate, pointer } = row;
       if (excluded.has(String(pointer.sourceMemoryId))) continue;
+      if (decision.historyIntent === "OFFSTAGE_NAME_BACKGROUND"
+        && resolvedSources.some(source => source.targetCharacterId === pointer.targetCharacterId)) continue;
       sourceResolveAttemptCount++;
       try {
         const resolved = store.pairLedger.resolveSource(candidate.scope, {

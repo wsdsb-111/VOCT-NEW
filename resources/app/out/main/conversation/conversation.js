@@ -959,6 +959,7 @@ class Conversation {
       querySpeakerId: pairRoute.querySpeakerId,
       trustedPlayerAnchorId: pairRoute.playerAnchorId,
       trustedPlayerTurn: pairRoute.trustedPlayerTurn,
+      allowOffstageNameRecall: true,
       playerCenteredRecallEnabled: PLAYER_CENTERED_RECALL_ENABLED,
       budgetPolicyRevision: DEFAULT_MEMORY_BUDGET_POLICY_REVISION,
       ownerFolderMemories: memoryState.mentionProfileCache.ownerFolderMemoriesRawById?.get(Number(npc.id))
