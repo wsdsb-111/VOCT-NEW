@@ -12,11 +12,11 @@
     "verifiedVersions": []
   },
   "fileCount": 97,
-  "totalBytes": 13003197,
+  "totalBytes": 13001908,
   "treeHashRule": "SHA-256 of UTF-8 relativePath + NUL + decimal size + NUL + lowercase file SHA-256 + LF, sorted by relativePath.localeCompare(en).",
-  "sourceRevision": "5fd2063896ef352ef576be66150d5f0f86d208036d59615ccd2a354f7f2d56da",
-  "modPayloadTreeSha256": "5fd2063896ef352ef576be66150d5f0f86d208036d59615ccd2a354f7f2d56da",
-  "artifactSha256": "5fd2063896ef352ef576be66150d5f0f86d208036d59615ccd2a354f7f2d56da",
+  "sourceRevision": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
+  "modPayloadTreeSha256": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
+  "artifactSha256": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
   "artifactHashScope": "mod-payload-tree; no archive or ZIP is implied",
   "files": [
     {
@@ -211,13 +211,13 @@
     },
     {
       "relativePath": "gfx/interface/illustrations/scripted_illustrations/scene_background_selector.txt",
-      "size": 124103,
-      "sha256": "3393d859961125f9fee1c73dbe1ebba224932ef54444629df8ec7223aebf8b6a"
+      "size": 123718,
+      "sha256": "8762fd23cb3adea20553f694aa58d69b61b2c164b496e2c464a3c904906fb91c"
     },
     {
       "relativePath": "gfx/interface/illustrations/scripted_illustrations/scene_background.txt",
-      "size": 292561,
-      "sha256": "5b255c1d914e342852d9149facfadbe514c2cbdb449d3996b8b440c3153fa3b1"
+      "size": 291657,
+      "sha256": "ae55a33c4db70fd02204d3d90a5914e04866f49cf720a1e1e3e8df8fe38d58b8"
     },
     {
       "relativePath": "gfx/interface/tavern_gfx/mask_off.dds",

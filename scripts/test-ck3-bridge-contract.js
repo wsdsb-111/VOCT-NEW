@@ -133,7 +133,7 @@ const canonicalFileList = [...modInputs.files]
   .map(file => `${file.relativePath}\0${file.size}\0${file.sha256}\n`)
   .join('');
 const payloadFingerprint = crypto.createHash('sha256').update(canonicalFileList, 'utf8').digest('hex');
-assert.equal(payloadFingerprint, '5fd2063896ef352ef576be66150d5f0f86d208036d59615ccd2a354f7f2d56da');
+assert.equal(payloadFingerprint, '92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259');
 assert.equal(modInputs.sourceRevision, payloadFingerprint);
 assert.equal(modInputs.modPayloadTreeSha256, payloadFingerprint);
 assert.equal(modInputs.artifactSha256, payloadFingerprint);
@@ -143,6 +143,30 @@ assert.equal(dispositions.upstreamOnlyFiles.length, 3);
 assert.equal(dispositions.source.licensePreservation.relativePath, 'LICENSE.MD');
 assert(dispositions.normalizedTextDifferences.every(item => item.disposition === 'retain_user_authorized_maintained_2.0.5_snapshot' && item.observedDiff));
 verifyFrozenDeclarations(path.join(REPOSITORY_ROOT, 'ck3-mod'));
+
+const illustrations = path.join(REPOSITORY_ROOT, 'ck3-mod', 'gfx/interface/illustrations/scripted_illustrations');
+const weddingFlag = 'global_var:talk_scene = flag:talk_scene_wedding_ceremony';
+const sceneBackgrounds = fs.readFileSync(path.join(illustrations, 'scene_background.txt'), 'utf8');
+const activeWedding = [...sceneBackgrounds.matchAll(/^\t(texture|environment) = \{\r?\n\t\treference = "([^"]+)"\r?\n\t\ttrigger = \{\r?\n\t\t\tglobal_var:talk_scene = flag:talk_scene_wedding_ceremony\r?\n([\s\S]*?)^\t\t\}\r?\n^\t\}/gm)];
+const weddingSelector = fs.readFileSync(path.join(illustrations, 'scene_background_selector.txt'), 'utf8')
+  .match(/^talk_scene_wedding_ceremony = \{\r?\n([\s\S]*?)^}/m)?.[1];
+assert(weddingSelector, 'explicit wedding scene must have a preview');
+const weddingPreviewTextures = [...weddingSelector.matchAll(/reference = "([^"]+)"/g)].map(match => match[1]);
+assert.deepEqual(weddingPreviewTextures, [
+  'event_scenes/ep2_wedding_ceremony_indian.dds', 'event_scenes/tgp_wedding_ceremony_asia.dds',
+  'event_scenes/ep2_wedding_ceremony_mena.dds', 'event_scenes/ep2_wedding_ceremony_western.dds'
+]);
+assert.deepEqual(activeWedding.filter(match => match[1] === 'texture').map(match => match[2]), weddingPreviewTextures);
+assert.deepEqual(activeWedding.filter(match => match[1] === 'environment').map(match => match[2]), [
+  'environment_indian_wedding', 'environment_tgp_wedding_ceremony_asia', 'environment_mena_wedding', 'environment_western_wedding'
+]);
+assert(!weddingSelector.includes('scope:activity') && !weddingSelector.includes(weddingFlag));
+for (let index = 0; index < activeWedding.length; index += 2) {
+  assert.equal(activeWedding[index][3], activeWedding[index + 1][3], 'texture and lighting must use the same regional trigger');
+  assert(!activeWedding[index][3].includes('scope:activity'));
+}
+assert.match(activeWedding[2][3], /has_graphical_east_asia_culture_group_trigger/);
+assert.equal(activeWedding.at(-1)[3].trim(), '', 'a selected wedding scene always has a fallback without a culture or activity match');
 
 for (const name of fixtureNames) {
   const fixture = readJson(path.join(contractRoot, 'fixtures', name));

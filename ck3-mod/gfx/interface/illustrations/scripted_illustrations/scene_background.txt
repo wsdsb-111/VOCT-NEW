@@ -9238,140 +9238,116 @@ talk_background = {
 #		}
 #	}
 #
-#	texture = {
-#		reference = "event_scenes/ep2_wedding_ceremony_indian.dds"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			OR = {
-#				root.location = {
-#					culture ?= { has_graphical_india_culture_group_trigger = yes }
-#				}
-#				root.location ?= { steppe_building_gfx_use_indian_trigger = yes }
-#			}
-#		}
-#	}
-#
-#	environment = {
-#		reference = "environment_indian_wedding"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			OR = {
-#				root.location = {
-#					culture ?= { has_graphical_india_culture_group_trigger = yes }
-#				}
-#				root.location ?= { steppe_building_gfx_use_indian_trigger = yes }
-#			}
-#		}
-#	}
-#
-#	texture = {
-#		reference = "event_scenes/tgp_wedding_ceremony_asia.dds"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			root.location ?= {
-#				OR = {
-#					culture ?= { has_graphical_east_asia_culture_group_trigger = yes }
-#					steppe_building_gfx_use_east_asian_trigger = yes
-#				}
-#			}
-#		}
-#	}
-#
-#	environment = {
-#		reference = "environment_tgp_wedding_ceremony_asia"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			root.location ?= {
-#				OR = {
-#					culture ?= { has_graphical_east_asia_culture_group_trigger = yes }
-#					steppe_building_gfx_use_east_asian_trigger = yes
-#				}
-#			}
-#		}
-#	}
-#
-#	texture = {
-#		reference = "event_scenes/ep2_wedding_ceremony_mena.dds"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			OR = {
-#				root.location = {
-#					culture ?= { has_graphical_mena_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_graphical_steppe_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_graphical_african_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_building_gfx = iranian_building_gfx }
-#				}
-#				root.location ?= { steppe_building_gfx_use_mena_trigger = yes }
-#			}
-#		}
-#	}
-#
-#	environment = {
-#		reference = "environment_mena_wedding"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#			trigger_if = {
-#				limit = { exists = scope:activity }
-#				scope:activity ?= { has_activity_type = activity_wedding }
-#			}
-#			OR = {
-#				root.location = {
-#					culture ?= { has_graphical_mena_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_graphical_steppe_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_graphical_african_culture_group_trigger = yes }
-#				}
-#				root.location = {
-#					culture ?= { has_building_gfx = iranian_building_gfx }
-#				}
-#				root.location ?= { steppe_building_gfx_use_mena_trigger = yes }
-#			}
-#		}
-#	}
-#
-#	texture = {
-#		reference = "event_scenes/ep2_wedding_ceremony_western.dds"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#		}
-#	}
-#
-#	environment = {
-#		reference = "environment_western_wedding"
-#		trigger = {
-#			global_var:talk_scene = flag:talk_scene_wedding_ceremony
-#		}
-#	}
-#
+	texture = {
+		reference = "event_scenes/ep2_wedding_ceremony_indian.dds"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			OR = {
+				root.location ?= {
+					culture ?= { has_graphical_india_culture_group_trigger = yes }
+				}
+				root.location ?= { steppe_building_gfx_use_indian_trigger = yes }
+			}
+		}
+	}
+
+	environment = {
+		reference = "environment_indian_wedding"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			OR = {
+				root.location ?= {
+					culture ?= { has_graphical_india_culture_group_trigger = yes }
+				}
+				root.location ?= { steppe_building_gfx_use_indian_trigger = yes }
+			}
+		}
+	}
+
+	texture = {
+		reference = "event_scenes/tgp_wedding_ceremony_asia.dds"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			root.location ?= {
+				OR = {
+					culture ?= { has_graphical_east_asia_culture_group_trigger = yes }
+					steppe_building_gfx_use_east_asian_trigger = yes
+				}
+			}
+		}
+	}
+
+	environment = {
+		reference = "environment_tgp_wedding_ceremony_asia"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			root.location ?= {
+				OR = {
+					culture ?= { has_graphical_east_asia_culture_group_trigger = yes }
+					steppe_building_gfx_use_east_asian_trigger = yes
+				}
+			}
+		}
+	}
+
+	texture = {
+		reference = "event_scenes/ep2_wedding_ceremony_mena.dds"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			OR = {
+				root.location ?= {
+					culture ?= { has_graphical_mena_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_graphical_steppe_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_graphical_african_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_building_gfx = iranian_building_gfx }
+				}
+				root.location ?= { steppe_building_gfx_use_mena_trigger = yes }
+			}
+		}
+	}
+
+	environment = {
+		reference = "environment_mena_wedding"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+			OR = {
+				root.location ?= {
+					culture ?= { has_graphical_mena_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_graphical_steppe_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_graphical_african_culture_group_trigger = yes }
+				}
+				root.location ?= {
+					culture ?= { has_building_gfx = iranian_building_gfx }
+				}
+				root.location ?= { steppe_building_gfx_use_mena_trigger = yes }
+			}
+		}
+	}
+
+	texture = {
+		reference = "event_scenes/ep2_wedding_ceremony_western.dds"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+		}
+	}
+
+	environment = {
+		reference = "environment_western_wedding"
+		trigger = {
+			global_var:talk_scene = flag:talk_scene_wedding_ceremony
+		}
+	}
+
 	texture = {
 		reference = "event_scenes/ep2_village_festival_western.dds"
 		trigger = {

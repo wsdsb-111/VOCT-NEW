@@ -187,11 +187,12 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
     });
     const conversationAPI = api("conversationAPI", {
       getUiContext: async () => { read("conversationAPI", "getUiContext"); return clone(context); },
-      getConversationEntries: async () => { read("conversationAPI", "getConversationEntries"); return clone(entries); },
+      getConversationEntries: async () => { read("conversationAPI", "getConversationEntries"); return clone(state.initialEntries ?? entries); },
       getActiveConversationData: async () => { read("conversationAPI", "getActiveConversationData"); return null; },
       getContextUsage: async () => null,
       getConversationState: async () => {
         read("conversationAPI", "getConversationState");
+        if (state.conversationState) return clone(state.conversationState);
         return { isPaused: false, queueLength: 2, presence: { canManage: false, participants: [
           { id: 2, name: "Mock first", status: "present" }, { id: 3, name: "Mock second", status: "present" }
         ] } };
@@ -500,11 +501,31 @@ async function main() {
     assert(fixtureState.providerSelections.length > 0 && fixtureState.providerSelections.every(value => value === "player2"),
       "startup provider selection remains its initial mock default");
     assert(browser.requests.every(url => new URL(url).origin === origin || url.startsWith("data:image/")), "the production page should load only local static assets or bundled inline images");
-    await browser.evaluate("window.__v95RendererUiFixture.fire('electronAPI.onChatReset')");
+    await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      state.initialEntries = [];
+      state.conversationState = { isPaused: false, queueLength: 0, presence: null };
+      state.fire('electronAPI.onChatReset');
+    })()`);
+    await browser.waitFor("document.querySelector('.chat-input') && window.__v95RendererUiFixture.readCalls.includes('conversationAPI.getConversationState')");
+    assert.equal(await browser.evaluate("document.querySelector('.conversation-presence-list') === null"), true);
+    await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      state.conversationState.presence = { canManage: true, canLeave: true, beforeFirstMessage: true, participants: [
+        { id: 2, name: 'Mock first', status: 'present' }, { id: 3, name: 'Mock second', status: 'present' },
+        { id: 4, name: 'Mock third', status: 'waiting' }
+      ] };
+      state.fire('conversationAPI.onConversationUpdate', []);
+    })()`);
     await browser.waitFor("document.querySelector('.chat-input') && document.querySelector('.conversation-presence-list')").catch(async error => {
       throw new Error(error.message + " " + JSON.stringify({ errors: browser.errors, console: browser.consoleErrors,
         calls: await browser.evaluate("window.__v95RendererUiFixture?.unexpectedCalls") }));
     });
+    assert.equal(await browser.evaluate(`(() => {
+      const present = document.querySelector('.presence-present .conversation-presence-button');
+      const waiting = document.querySelector('.presence-waiting .conversation-presence-button');
+      return Boolean(present && !present.disabled && waiting && !waiting.disabled);
+    })()`), true, "empty conversation updates must show working presence controls before the first message");
     const inputCenter = await browser.evaluate(`(() => {
       const { x, y, width, height } = document.querySelector('.chat-input').getBoundingClientRect();
       return { x: x + width / 2, y: y + height / 2 };

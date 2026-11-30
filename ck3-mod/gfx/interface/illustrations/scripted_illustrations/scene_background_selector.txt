@@ -4383,12 +4383,8 @@ talk_scene_wedding_ceremony = {
 	texture = {
 		reference = "event_scenes/ep2_wedding_ceremony_indian.dds"
 		trigger = {
-			trigger_if = {
-				limit = { exists = scope:activity }
-				scope:activity ?= { has_activity_type = activity_wedding }
-			}
 			OR = {
-				root.location = {
+				root.location ?= {
 					culture ?= { has_graphical_india_culture_group_trigger = yes }
 				}
 				root.location ?= { steppe_building_gfx_use_indian_trigger = yes }
@@ -4399,10 +4395,6 @@ talk_scene_wedding_ceremony = {
 	texture = {
 		reference = "event_scenes/tgp_wedding_ceremony_asia.dds"
 		trigger = {
-			trigger_if = {
-				limit = { exists = scope:activity }
-				scope:activity ?= { has_activity_type = activity_wedding }
-			}
 			root.location ?= {
 				OR = {
 					culture ?= { has_graphical_east_asia_culture_group_trigger = yes }
@@ -4415,21 +4407,17 @@ talk_scene_wedding_ceremony = {
 	texture = {
 		reference = "event_scenes/ep2_wedding_ceremony_mena.dds"
 		trigger = {
-			trigger_if = {
-				limit = { exists = scope:activity }
-				scope:activity ?= { has_activity_type = activity_wedding }
-			}
 			OR = {
-				root.location = {
+				root.location ?= {
 					culture ?= { has_graphical_mena_culture_group_trigger = yes }
 				}
-				root.location = {
+				root.location ?= {
 					culture ?= { has_graphical_steppe_culture_group_trigger = yes }
 				}
-				root.location = {
+				root.location ?= {
 					culture ?= { has_graphical_african_culture_group_trigger = yes }
 				}
-				root.location = {
+				root.location ?= {
 					culture ?= { has_building_gfx = iranian_building_gfx }
 				}
 				root.location ?= { steppe_building_gfx_use_mena_trigger = yes }

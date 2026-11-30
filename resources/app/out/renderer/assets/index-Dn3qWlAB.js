@@ -16702,6 +16702,7 @@ function reconcileConversationEntries(previous, incoming) {
 }
 const useConversationEntries = () => {
   const [entries, setEntries] = reactExports.useState([]);
+  const [emptyUpdateRevision, setEmptyUpdateRevision] = reactExports.useState(0);
   reactExports.useEffect(() => {
     let disposed = false;
     let receivedUpdate = false;
@@ -16715,6 +16716,8 @@ const useConversationEntries = () => {
         frame = 0;
         const latest = pending;
         setEntries(previous => reconcileConversationEntries(previous, latest));
+        // CK3 can finish loading the participant roster before anyone speaks.
+        if (Array.isArray(latest) && latest.length === 0) setEmptyUpdateRevision(revision => revision + 1);
       });
     });
     window.conversationAPI.getConversationEntries().then(initial => {
@@ -16736,6 +16739,7 @@ const useConversationEntries = () => {
   }, []);
   return {
     entries,
+    emptyUpdateRevision,
     sendMessage
   };
 };
@@ -17005,7 +17009,7 @@ function Chat({ onToggleConfig }) {
     readyToExecute: false,
     missingFields: []
   });
-  const { entries, sendMessage } = useConversationEntries();
+  const { entries, emptyUpdateRevision, sendMessage } = useConversationEntries();
   const contextUsage = useConversationContextUsage();
   const { containerRef, scrollToBottom, handleScroll } = useAutoScroll();
   const {
@@ -17039,7 +17043,7 @@ function Chat({ onToggleConfig }) {
   const latestEntry = entries.at(-1);
   reactExports.useEffect(() => {
     refreshConversationState();
-  }, [entries.length, latestEntry?.id, isStreaming, refreshConversationState]);
+  }, [entries.length, latestEntry?.id, isStreaming, emptyUpdateRevision, refreshConversationState]);
   const resetChat = () => {
     setInputValue("");
   };
