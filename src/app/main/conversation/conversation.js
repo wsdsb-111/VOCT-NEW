@@ -1862,6 +1862,7 @@ class Conversation {
         let streamUpdateTimer = null;
         let lastStreamUpdate = 0;
         const publishStreamText = () => {
+          clearTimeout(streamUpdateTimer);
           streamUpdateTimer = null;
           if (controller.signal.aborted || !this.isResponseCurrent(responseState, npc)) return;
           lastStreamUpdate = Date.now();
@@ -1881,23 +1882,21 @@ class Conversation {
             }
             if (chunk.delta?.reasoning && placeholder.streamStatus !== "thinking") {
               placeholder.streamStatus = "thinking";
-              this.emitUpdate();
+              publishStreamText();
             }
             if (chunk.delta?.content) {
               const enteringStream = requestPhase !== "streaming";
+              const changedStatus = placeholder.streamStatus !== "generating";
               placeholder.streamStatus = "generating";
               placeholder.content += chunk.delta.content;
               const remaining = 40 - (Date.now() - lastStreamUpdate);
-              if (enteringStream || remaining <= 0 && streamUpdateTimer == null) publishStreamText();
+              if (changedStatus || remaining <= 0 && streamUpdateTimer == null) publishStreamText();
               else if (streamUpdateTimer == null) streamUpdateTimer = setTimeout(publishStreamText, remaining);
               requestPhase = "streaming";
               publishContextUsage("streaming", enteringStream);
             }
           }
-          if (streamUpdateTimer !== null) {
-            clearTimeout(streamUpdateTimer);
-            publishStreamText();
-          }
+          if (streamUpdateTimer !== null) publishStreamText();
           streamCompleted = true;
           const outcome = validateGenerationOutcome(finalResponse);
           chatCachedTokens = outcome.cachedTokens;
