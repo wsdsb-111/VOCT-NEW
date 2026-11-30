@@ -11,7 +11,7 @@ const root = fs.mkdtempSync(path.resolve(__dirname, "../.build/v9391-disclosure-
 try {
   const characters = new Map([
     [1, { id: 1, shortName: "阿甲", traits: [{ traitId: "witch", name: "巫师" }], primaryTitle: "公爵" }],
-    [2, { id: 2, shortName: "阿乙", traits: [{ traitId: "brave", name: "勇敢" }], knownSecrets: [] }],
+    [2, { id: 2, shortName: "阿乙", traits: [{ traitId: "brave", name: "勇敢" }, { traitId: "greedy", name: "贪婪" }], knownSecrets: [] }],
     [3, { id: 3, shortName: "阿丁", traits: [], knownSecrets: [] }],
     [999, { id: 999, shortName: "场外人物", traits: [] }]
   ]);
@@ -25,7 +25,18 @@ try {
   const target = (ownerRuntimeId, targetRuntimeId) => service.getTargetView({ ...service.getOwnerView({ ownerRuntimeId }).scope, targetRuntimeId });
   assert.throws(() => target(2, 999), /pair_unavailable/);
   assert.throws(() => target(2, 2), /pair_unavailable/);
-  assert.equal(target(2, 1).facts.find(fact => fact.factKey === "trait_witch").effectiveKnown, false);
+  const playerTrait = target(2, 1).facts.find(fact => fact.factKey === "trait_witch");
+  assert.equal(playerTrait.value, "巫师");
+  assert.equal(playerTrait.effectiveKnown, false);
+  const npcView = target(1, 2);
+  const npcTrait = npcView.facts.find(fact => fact.factKey === "trait_brave");
+  assert.equal(npcTrait?.value, "勇敢", "the reverse direction displays the NPC's actual trait label");
+  assert.equal(npcTrait.status, "UNKNOWN");
+  assert.equal(npcTrait.source, "UNDISCLOSED");
+  assert.equal(npcTrait.readOnly, true, "listing an unpublished NPC trait does not create a manual grant");
+  assert(!service.getDisclosureProfile(npcView.scope).facts.some(fact => fact.factKey === "trait_brave"), "management rows never enter a character's prompt profile");
+  assert.throws(() => service.setManualStatus({ ...npcView.scope, factType: "TRAIT", factKey: npcTrait.factKey,
+    factSourceSnapshotId: npcTrait.factSourceSnapshotId, expectedRevision: 0, status: "MANUAL_KNOWN" }), /source_changed/);
   assert.equal(target(2, 1).facts.find(fact => fact.factType === "TITLE").effectiveKnown, false, "no realm-derived automatic title disclosure");
   const manual = (owner, status) => {
     const view = target(owner, 1);
@@ -67,6 +78,15 @@ try {
   characters.get(1).traits[0].name = "秘法师";
   assert.equal(target(2, 1).facts.find(fact => fact.factKey === "trait_witch").effectiveKnown, false, "changed fact content invalidates old automatic proof");
   characters.get(1).traits[0].name = "巫师";
+  conversation.messages.push({ id: 3, role: "assistant", speakerCharacterId: 2, name: "阿乙", content: "我很勇敢。" });
+  assert(service.recordConversation({ conversation, context: sourceContext() }).recorded > 0);
+  const npcFactsAfterDisclosure = target(1, 2).facts;
+  const disclosedNpcTrait = npcFactsAfterDisclosure.find(fact => fact.factKey === "trait_brave");
+  assert.equal(disclosedNpcTrait.value, npcTrait.value, "the trait keeps its name when disclosed");
+  assert.equal(disclosedNpcTrait.source, "CONVERSATION_DISCLOSURE");
+  assert.equal(disclosedNpcTrait.hasDisclosureRecord, true);
+  assert.equal(disclosedNpcTrait.effectiveKnown, true);
+  assert.equal(npcFactsAfterDisclosure.find(fact => fact.factKey === "trait_greedy").effectiveKnown, false);
   conversation.messages[0].content = "今天天气很好。";
   assert.equal(target(2, 1).facts.find(fact => fact.factKey === "trait_witch").effectiveKnown, true, "the speaker's later affirmative trait statement is an independent source after the first message is edited");
   assert.equal(target(3, 1).facts.find(fact => fact.factKey === "trait_witch").effectiveKnown, true, "the relayer's own explicit trait statement remains an independent disclosure source");

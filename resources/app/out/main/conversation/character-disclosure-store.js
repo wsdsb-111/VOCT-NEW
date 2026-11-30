@@ -167,7 +167,7 @@ class ConversationDisclosureStore {
       && (candidate.factType !== "NAME" || validNameSpeaker(message, frame.data) && message.speakerCharacterId === Number(evidence.speakerId));
   }
 
-  _facts(frame, ownerId, targetId, state, visited = new Set(), nameBefore = null) {
+  _facts(frame, ownerId, targetId, state, visited = new Set(), nameBefore = null, includeUndisclosedTraits = false) {
     const target = characterAt(frame.data, targetId);
     const owner = characterAt(frame.data, ownerId);
     const nativeKnown = new Set((owner?.knownSecrets || []).filter(secret => String(secret.ownerId) === targetId)
@@ -210,10 +210,13 @@ class ConversationDisclosureStore {
         && (publicNickname || courtFact || familyFact || specialFact || socialFact || candidate.factType === "TRAIT" && automatic.traitKeys.includes(candidate.factKey));
       const status = intrinsic ? "AUTO_DISCLOSED" : manual?.status || (evidence.length || native ? "AUTO_DISCLOSED" : "UNKNOWN");
       const observable = candidate.factType === "TRAIT" && resolveTraitVisibility(candidate.canonicalKey || candidate.factKey.slice(6)).status === "OBSERVABLE";
-      // The player can explicitly disclose their own traits. Other people's
-      // undisclosed private traits are not exposed as a catalogue to manage.
+      // The player's management panel can label the NPC's unpublished traits.
+      // This read-only row carries neither disclosure proof nor write authority.
       if (candidate.factType === "TRAIT" && !observable && targetId !== String(frame.data.playerID)
-        && !intrinsic && !native && !evidence.length && !manual) return [];
+        && !intrinsic && !native && !evidence.length && !manual) {
+        return includeUndisclosedTraits ? [{ factType: "TRAIT", factKey: candidate.factKey, value: candidate.value,
+          status: "UNKNOWN", effectiveKnown: false, source: "UNDISCLOSED", readOnly: true }] : [];
+      }
       const speciesOnly = candidate.factType === "TRAIT" && isSupernaturalIdentity(candidate.factKey)
         && ["SUPERNATURAL_RECOGNITION", "SOCIAL_RECOGNITION"].includes(automatic.source)
         && !evidence.length && manual?.status !== "MANUAL_KNOWN";
@@ -282,7 +285,7 @@ class ConversationDisclosureStore {
     return { available: true, scope: { ...frame.scope, ownerRuntimeId: ownerId, targetRuntimeId: targetId },
       owner: { runtimeId: ownerId, displayName: name(characterAt(frame.data, ownerId)) },
       target: { runtimeId: targetId, displayName: name(characterAt(frame.data, targetId)) },
-      checkpointAsOf: frame.data.date, facts: this._facts(frame, ownerId, targetId, this._read()) };
+      checkpointAsOf: frame.data.date, facts: this._facts(frame, ownerId, targetId, this._read(), new Set(), null, true) };
   }
 
   getDisclosureProfile(payload = {}) {

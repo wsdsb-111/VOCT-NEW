@@ -100,6 +100,11 @@ function makeTargetView(scope, ownerRuntimeId, targetRuntimeId, status = "UNKNOW
       { factType: "TITLE", factKey: "title:duke", value: "公爵", status: "AUTO_DISCLOSED", effectiveKnown: true, revision: 1, source: "CONVERSATION_DISCLOSURE" },
       { factType: "NICKNAME", factKey: "nickname_铁腕", value: "铁腕", status: "AUTO_DISCLOSED", effectiveKnown: true, currentDirectObservation: true, source: "PUBLIC_NICKNAME" },
       { factType: "TRAIT", factKey: "trait_strong", value: "强壮", status: "AUTO_DISCLOSED", effectiveKnown: true, currentDirectObservation: true, source: "IN_PERSON_OBSERVATION" },
+      { factType: "TRAIT", factKey: "trait_calm", value: "冷静", status: "UNKNOWN", source: "UNDISCLOSED", readOnly: true },
+      { factType: "TRAIT", factKey: "trait_diligent", value: "勤勉", status: "AUTO_DISCLOSED", effectiveKnown: true,
+        hasDisclosureRecord: true, source: "CONVERSATION_DISCLOSURE", readOnly: true },
+      { factType: "TRAIT", factKey: "trait_bastard", value: "私生子", status: "AUTO_DISCLOSED", effectiveKnown: true,
+        source: "GAME_DATA_KNOWN_SECRET", readOnly: true },
       { factType: "TRAIT", factKey: "trait:brave", value: "勇敢", status, effectiveKnown: status === "MANUAL_KNOWN", revision: status === "UNKNOWN" ? 0 : 1,
         factSourceSnapshotId: "fact-source-1", source: status === "UNKNOWN" ? "UNDISCLOSED" : "MANUAL" }
     ]
@@ -226,6 +231,11 @@ async function testIndependentDirectionsAndManualTrait() {
   assert.equal(String(harness.calls.targets[0].targetRuntimeId), "C");
   assert(textOf(harness.host).includes("称号：铁腕"), "the visible-fact allowlist includes NICKNAME cards");
   assert(textOf(harness.host).includes("特质：强壮") && textOf(harness.host).includes("直接可知"), "observable traits render as intrinsic knowledge");
+  const rows = descendants(harness.host).filter(node => node.className === "character-knowledge-fact").map(textOf);
+  assert(rows.some(text => text.includes("特质：冷静") && text.includes("未披露")), "undisclosed traits render a real label and explicit status");
+  assert(rows.some(text => text.includes("特质：勤勉") && text.includes("对话已披露")), "disclosed traits render a real label and a separate disclosure status");
+  assert(rows.some(text => text.includes("特质：私生子") && text.includes("已知") && !text.includes("对话已披露")),
+    "known traits from game data do not appear as dialogue disclosures");
   assert.equal(descendants(harness.host).filter(node => node.className === "character-knowledge-toggle").length, 1,
     "only discretionary TRAIT rows receive a manual control; names, titles, nicknames and intrinsic traits stay read-only");
   const markKnown = buttonByText(harness.host, "标记已知");

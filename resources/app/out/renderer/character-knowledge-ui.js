@@ -7,6 +7,7 @@
     MANUAL_KNOWN: "人工标记已知",
     MANUAL_HIDDEN: "人工设为未知",
     UNKNOWN: "未确认",
+    UNDISCLOSED: "未披露",
     STALE: "来源已变化"
   };
 
@@ -25,16 +26,6 @@
     SUPERNATURAL_SENSE: "当面感到超自然气息，具体种族未辨明",
     SOURCE_STALE: "对应的原始对话来源已变化"
   };
-
-  function localized(translate, key, fallback, params = {}) {
-    if (typeof translate !== "function") return fallback;
-    try {
-      const value = translate(key, params);
-      return typeof value === "string" && value && value !== key ? value : fallback;
-    } catch (_ignored) {
-      return fallback;
-    }
-  }
 
   function captureUiState(host) {
     const controls = Array.from(host.querySelectorAll("input, textarea, select"));
@@ -93,7 +84,7 @@
   }
 
   function sourceText(fact, translate) {
-    if (fact.sourceStatus === "STALE" || fact.status === "STALE") return localized(translate, "sources.stale", SOURCE_LABELS.SOURCE_STALE);
+    if (fact.sourceStatus === "STALE" || fact.status === "STALE") return translate("sources.stale", SOURCE_LABELS.SOURCE_STALE);
     const keys = {
       CONVERSATION_DISCLOSURE: "conversationDisclosure",
       UNDISCLOSED: "undisclosed",
@@ -108,7 +99,7 @@
       SUPERNATURAL_RECOGNITION: "supernaturalRecognition",
       SUPERNATURAL_SENSE: "supernaturalSense"
     };
-    return localized(translate, `sources.${keys[fact.source] || "unknown"}`, SOURCE_LABELS[fact.source] || "来源未分类");
+    return translate(`sources.${keys[fact.source] || "unknown"}`, SOURCE_LABELS[fact.source] || "来源未分类");
   }
 
   function renderFact(fact, onChange, disabled, translate) {
@@ -116,31 +107,36 @@
     const title = element("div", "character-knowledge-fact-heading");
     const kinds = { PERCEPTION: "感知", NAME: "姓名", NICKNAME: "称号", TITLE: "头衔", AGE: "年龄", GENDER: "性别", TRAIT: "特质" };
     const kindKey = Object.hasOwn(kinds, fact.factType) ? fact.factType : "TRAIT";
-    const kind = localized(translate, `kinds.${kindKey.toLowerCase()}`, kinds[kindKey]);
-    const value = fact.value || localized(translate, "common.unknownName", "名称未载入");
-    title.append(element("strong", "", localized(translate, "ui.factValue", `${kind}：${value}`, { kind, value })));
+    const kind = translate(`kinds.${kindKey.toLowerCase()}`, kinds[kindKey]);
+    const isTrait = fact.factType === "TRAIT";
+    const value = fact.value || (isTrait ? translate("common.unknownTraitName", "特质名称未载入")
+      : translate("common.unknownName", "名称未载入"));
+    title.append(element("strong", "", translate("ui.factValue", `${kind}：${value}`, { kind, value })));
     const status = fact.sourceStatus === "STALE" ? "STALE" : fact.status;
-    const statusKeys = { KNOWN: "known", AUTO_DISCLOSED: "autoDisclosed", MANUAL_KNOWN: "manualKnown", MANUAL_HIDDEN: "manualHidden", UNKNOWN: "unknown", STALE: "stale" };
+    const statusKeys = { KNOWN: "known", AUTO_DISCLOSED: "autoDisclosed", MANUAL_KNOWN: "manualKnown", MANUAL_HIDDEN: "manualHidden", UNKNOWN: "unknown", UNDISCLOSED: "undisclosed", STALE: "stale" };
+    let displayStatus = status;
+    if (isTrait && status === "UNKNOWN" && fact.source === "UNDISCLOSED") displayStatus = "UNDISCLOSED";
+    if (isTrait && status === "AUTO_DISCLOSED" && fact.source !== "CONVERSATION_DISCLOSURE" && !fact.hasDisclosureRecord) displayStatus = "KNOWN";
     const label = fact.currentDirectObservation
-      ? localized(translate, "statuses.directKnown", "直接可知")
-      : localized(translate, `statuses.${statusKeys[status] || "unavailable"}`, STATUS_LABELS[status] || "状态未载入");
+      ? translate("statuses.directKnown", "直接可知")
+      : translate(`statuses.${statusKeys[displayStatus] || "unavailable"}`, STATUS_LABELS[displayStatus] || "状态未载入");
     title.append(element("span", `character-knowledge-status is-${String(status || "unknown").toLowerCase()}`, label));
     row.append(title);
 
     const details = [sourceText(fact, translate)];
-    if (fact.hasDisclosureRecord && fact.source !== "CONVERSATION_DISCLOSURE") details.push(localized(translate, "ui.hasDisclosureRecord", "已有对话披露记录"));
-    if (fact.firstAcquiredDate) details.push(localized(translate, "ui.acquiredAt", `获知时间：${fact.firstAcquiredDate}`, { date: fact.firstAcquiredDate }));
+    if (fact.hasDisclosureRecord && fact.source !== "CONVERSATION_DISCLOSURE") details.push(translate("ui.hasDisclosureRecord", "已有对话披露记录"));
+    if (fact.firstAcquiredDate) details.push(translate("ui.acquiredAt", `获知时间：${fact.firstAcquiredDate}`, { date: fact.firstAcquiredDate }));
     row.append(element("small", "character-knowledge-source", details.join(" · ")));
 
-    if (fact.factType === "TRAIT" && !fact.currentDirectObservation) {
+    if (isTrait && !fact.currentDirectObservation && !fact.readOnly) {
       const button = element("button", "character-knowledge-toggle", fact.effectiveKnown
-        ? localized(translate, "ui.setUnknown", "设为未知")
-        : localized(translate, "ui.markKnown", "标记已知"));
+        ? translate("ui.setUnknown", "设为未知")
+        : translate("ui.markKnown", "标记已知"));
       button.type = "button";
       button.disabled = disabled || status === "STALE" || !fact.factSourceSnapshotId || fact.revision === undefined;
       button.title = fact.effectiveKnown
-        ? localized(translate, "ui.setUnknownTooltip", "只改变“谁知道”所选人物对这项特质的认知")
-        : localized(translate, "ui.markKnownTooltip", "只将“谁知道”所选人物标记为明确知道这项特质");
+        ? translate("ui.setUnknownTooltip", "只改变“谁知道”所选人物对这项特质的认知")
+        : translate("ui.markKnownTooltip", "只将“谁知道”所选人物标记为明确知道这项特质");
       button.addEventListener("click", () => onChange(fact, fact.effectiveKnown ? "MANUAL_HIDDEN" : "MANUAL_KNOWN"));
       row.append(button);
     }
@@ -207,7 +203,7 @@
       const params = { ...spec.params };
       if (spec.missingOwnerName) params.owner = translate("common.unknownName", "姓名未载入");
       if (spec.missingTargetName) params.target = translate("common.unknownName", "姓名未载入");
-      return localized(translate, spec.key, spec.fallback, params);
+      return translate(spec.key, spec.fallback, params);
     };
     let disposed = false;
     let conversationView = null;

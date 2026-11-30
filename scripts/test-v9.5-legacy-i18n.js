@@ -164,7 +164,13 @@ async function testCharacterKnowledgeLanguageUpdates(translators) {
         owner: people[0],
         target: people[1],
         checkpointAsOf: "1090.01.02",
-        facts: [{ factType: "NAME", factKey: "name", value: "Mara Venn", status: "AUTO_DISCLOSED", effectiveKnown: true, revision: 2, source: "CONVERSATION_DISCLOSURE" }]
+        facts: [
+          { factType: "NAME", factKey: "name", value: "Mara Venn", status: "AUTO_DISCLOSED", effectiveKnown: true,
+            revision: 2, source: "CONVERSATION_DISCLOSURE" },
+          { factType: "TRAIT", factKey: "trait_brave", value: "勇敢", status: "AUTO_DISCLOSED", effectiveKnown: true,
+            firstAcquiredDate: "1090.01.02", source: "CONVERSATION_DISCLOSURE" },
+          { factType: "TRAIT", factKey: "trait_calm", value: "冷静", status: "UNKNOWN", source: "UNDISCLOSED", readOnly: true }
+        ]
       };
     },
     async setManualStatus() { calls.write += 1; throw new Error("unexpected write"); }
@@ -191,7 +197,9 @@ async function testCharacterKnowledgeLanguageUpdates(translators) {
     await waitFor(() => host.textContent.includes("Original conversation disclosure"), "English facts and source label should render");
 
     assert.ok(host.textContent.includes("Character knowledge · Current conversation"));
-    assert.ok(host.textContent.includes("Mara Venn"), "factual person name must remain source text");
+    assert.deepEqual(host.querySelectorAll("strong").map(node => node.textContent), ["Name: Mara Venn", "Trait: 勇敢", "Trait: 冷静"]);
+    assert.ok(host.textContent.includes("Disclosed in conversation") && host.textContent.includes("Undisclosed"));
+    assert.ok(host.textContent.includes("Learned on: 1090.01.02"));
     assert.ok(host.textContent.includes("Records through: 1090.01.02"), "factual date must remain unchanged");
     target = findSelect(host, "Choose whom the disclosure concerns");
     target.focus();
@@ -200,7 +208,9 @@ async function testCharacterKnowledgeLanguageUpdates(translators) {
     cleanup.updateLanguage(translators.zh);
     assert.ok(host.textContent.includes("人物认知 · 当前对话"));
     assert.ok(host.textContent.includes("原始对话披露记录"));
-    assert.ok(host.textContent.includes("Mara Venn"));
+    assert.deepEqual(host.querySelectorAll("strong").map(node => node.textContent), ["姓名：Mara Venn", "特质：勇敢", "特质：冷静"]);
+    assert.ok(host.textContent.includes("对话已披露") && host.textContent.includes("未披露"));
+    assert.ok(host.textContent.includes("获知时间：1090.01.02"));
     assert.ok(host.textContent.includes("记录截至：1090.01.02"));
     assert.equal(findSelect(host, "选择谁知道").value, "owner-1");
     const zhTarget = findSelect(host, "选择关于谁");
