@@ -1,5 +1,6 @@
 "use strict";
 
+const { Worker, isMainThread, parentPort, workerData } = require("node:worker_threads");
 const { normalizeProviderUsage } = require("../providers/usage-normalization");
 const { projectPairMemoryMetrics, projectMemoryBudgetPlan, projectMemoryTokenMetrics, projectContextDiagnostics, projectMemoryAttemptDiagnostics } = require("../memory-system/player-memory-diagnostics");
 
@@ -85,6 +86,22 @@ function createUsageAnalytics({ fs, dataDir, analyticsFile, retention, createPro
   const fs$1 = fs;
   const VOTC_DATA_DIR = dataDir;
   const VOTC_USAGE_ANALYTICS_FILE = analyticsFile;
+  const diagnosticsPath = require("node:path").join(dataDir, "provider-diagnostics.jsonl");
+  const reportRevision = () => {
+    try {
+      return [analyticsFile, diagnosticsPath].map(file => {
+        try {
+          const stat = fs$1.statSync(file, { bigint: true });
+          return [stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(":");
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+          return "-";
+        }
+      }).join("|");
+    } catch {
+      return null;
+    }
+  };
   const usageAnalyticsRetention = retention;
   class UsageAnalytics {
     constructor() {
@@ -347,9 +364,34 @@ function createUsageAnalytics({ fs, dataDir, analyticsFile, retention, createPro
       this.write(data);
       console.log(`[UsageAnalytics] ${entry.requestType}: input=${entry.promptTokens || entry.estimatedPromptTokens}, hit=${entry.cacheHitTokens ?? "n/a"}, miss=${entry.cacheMissTokens ?? "n/a"}, output=${entry.completionTokens}`);
     }
+    getReportForUi() {
+      const revision = reportRevision();
+      if (revision !== null && this.uiReport?.revision === revision) return Promise.resolve(this.uiReport.result);
+      if (this.pendingUiReport) return this.pendingUiReport;
+      this.pendingUiReport = this.buildUiReport(revision).finally(() => {
+        this.pendingUiReport = null;
+      });
+      return this.pendingUiReport;
+    }
+    async buildUiReport(revision) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const result = await new Promise((resolve, reject) => {
+          const worker = new Worker(__filename, { workerData: { usageReport: true, dataDir, analyticsFile } });
+          worker.once("message", resolve);
+          worker.once("error", reject);
+          worker.once("exit", () => reject(new Error("usage_report_worker_exited")));
+        });
+        const currentRevision = reportRevision();
+        if (currentRevision === revision) {
+          if (revision !== null) this.uiReport = { revision, result };
+          return result;
+        }
+        revision = currentRevision;
+      }
+      throw new Error("usage_report_files_changed_during_read");
+    }
     getReport() {
       let entries = this.read().entries;
-      const diagnosticsPath = require("path").join(VOTC_DATA_DIR, "provider-diagnostics.jsonl");
       if (fs$1.existsSync(diagnosticsPath)) {
         try {
           const diagnostics = fs$1.readFileSync(diagnosticsPath, "utf8").split(/\r?\n/).filter(Boolean).flatMap(line => {
@@ -721,6 +763,12 @@ function createUsageAnalytics({ fs, dataDir, analyticsFile, retention, createPro
   }
   
   return UsageAnalytics;
+}
+
+if (!isMainThread && workerData?.usageReport === true) {
+  const UsageAnalytics = createUsageAnalytics({ fs: require("node:fs"), dataDir: workerData.dataDir,
+    analyticsFile: workerData.analyticsFile, retention: require("../usage-analytics-retention") });
+  parentPort.postMessage(new UsageAnalytics().getReport());
 }
 
 module.exports = { createUsageAnalytics, projectDurableTrace, buildDurableComparisonKey, projectProviderUsage };

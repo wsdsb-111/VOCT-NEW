@@ -2,6 +2,7 @@
 
 const assert = require("assert");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const root = path.resolve(__dirname, "..");
@@ -54,4 +55,36 @@ assert(rendererSource.includes("API 请求"), "UI must exclude diagnostics from 
 assert(rendererSource.includes("诊断记录"), "UI must display diagnostic volume separately");
 assert(rendererSource.includes('text("服务商零命中", "Provider zero hit")'), "UI must not label every zero cache hit as a cold start");
 
-console.log("VOTC usage analytics retention: PASS (provider usage is retained independently from diagnostic traces)");
+async function verifyWorkerReport() {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "votc-usage-report-"));
+  const analyticsFile = path.join(dataDir, "usage-analytics.json");
+  const { createUsageAnalytics } = require(path.join(root, "resources", "app", "out", "main", "analytics", "usage-analytics.js"));
+  const UsageAnalytics = createUsageAnalytics({ fs, dataDir, analyticsFile, retention: require(retentionPath) });
+  const analytics = new UsageAnalytics();
+  try {
+    analytics.write({ version: 4, entries: usageEntries.slice(0, 2) });
+    const pending = analytics.getReportForUi();
+    assert.strictEqual(analytics.getReportForUi(), pending, "concurrent pages must share the same report computation");
+    const report = await pending;
+    assert.deepStrictEqual(report, analytics.getReport(), "worker reports must match synchronous reports");
+    assert.strictEqual(await analytics.getReportForUi(), report, "reopening a page must reuse an unchanged report");
+
+    const diagnosticsFile = path.join(dataDir, "provider-diagnostics.jsonl");
+    fs.writeFileSync(diagnosticsFile, "");
+    const refreshing = analytics.getReportForUi();
+    analytics.clear();
+    const refreshed = await refreshing;
+    assert.notStrictEqual(refreshed, report, "diagnostics changes must invalidate the cached report");
+    assert.deepStrictEqual(refreshed, analytics.getReport(), "an in-flight refresh must reflect a concurrent clear");
+    assert.deepStrictEqual(refreshed.byRequest, []);
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+}
+
+verifyWorkerReport().then(() => {
+  console.log("VOTC usage analytics retention and background report: PASS");
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

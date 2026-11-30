@@ -23693,6 +23693,17 @@ function WorldlineView() {
     ] })
   ] });
 }
+const ConfigTabPages = {
+  connection: ConnectionView,
+  settings: SettingsView,
+  actions: ActionsView,
+  prompts: PromptsView,
+  summaries: SummariesView,
+  optimization: OptimizationView,
+  worldline: WorldlineView,
+  providerDiagnostics: ProviderDiagnosticsView
+};
+
 function ConfigPanel({ onClose }) {
   const [viewport, setViewport] = reactExports.useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   reactExports.useEffect(() => { const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight }); window.addEventListener("resize", resize); return () => window.removeEventListener("resize", resize); }, []);
@@ -23701,6 +23712,8 @@ function ConfigPanel({ onClose }) {
   const loadSettings = useConfigStore((state) => state.loadSettings);
   const appSettings = useConfigStore((state) => state.appSettings);
   const [currentTab, setCurrentTab] = reactExports.useState("connection");
+  const renderedTab = reactExports.useDeferredValue(currentTab);
+  const currentPage = reactExports.useMemo(() => jsxRuntimeExports.jsx(ConfigTabPages[renderedTab], {}), [renderedTab]);
   const [appVersion, setAppVersion] = reactExports.useState("");
   const [courtTheme, setCourtTheme] = reactExports.useState(() => {
     const savedTheme = window.localStorage.getItem("votc-ui-theme");
@@ -24050,16 +24063,8 @@ function ConfigPanel({ onClose }) {
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsx("button", { className: "config-close-button", onClick: onClose, children: "✕" })
         ] }),
-        /* @__PURE__ */ jsxRuntimeExports.jsxs("main", { className: "config-main-content", children: [
-          currentTab === "connection" && /* @__PURE__ */ jsxRuntimeExports.jsx(ConnectionView, {}),
-          currentTab === "settings" && /* @__PURE__ */ jsxRuntimeExports.jsx(SettingsView, {}),
-          currentTab === "actions" && /* @__PURE__ */ jsxRuntimeExports.jsx(ActionsView, {}),
-          currentTab === "prompts" && /* @__PURE__ */ jsxRuntimeExports.jsx(PromptsView, {}),
-          currentTab === "summaries" && /* @__PURE__ */ jsxRuntimeExports.jsx(SummariesView, {}),
-          currentTab === "optimization" && /* @__PURE__ */ jsxRuntimeExports.jsx(OptimizationView, {}),
-          currentTab === "worldline" && /* @__PURE__ */ jsxRuntimeExports.jsx(WorldlineView, {}),
-          currentTab === "providerDiagnostics" && /* @__PURE__ */ jsxRuntimeExports.jsx(ProviderDiagnosticsView, {})
-        ] }),
+        /* @__PURE__ */ jsxRuntimeExports.jsx("main", { className: "config-main-content",
+          "aria-busy": renderedTab !== currentTab, inert: renderedTab !== currentTab, children: currentPage }),
         /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "app-version", title: `VOTC App ${appVersion}`, children: `${VOTC_FEATURE_VERSION} · Mod v${VOTC_WORKSHOP_MOD_VERSION}` })
       ]
     }

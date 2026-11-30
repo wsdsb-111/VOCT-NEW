@@ -377,6 +377,25 @@ async function main() {
     await browser.waitFor("document.querySelector('.config-header').innerText.includes('Optimization')");
     await openAllOriginalPages(browser, 1);
 
+    await browser.evaluate(`(() => {
+      const fixture = window.__v95RendererUiFixture;
+      fixture.waitForUsageReport = () => new Promise(resolve => { fixture.releaseUsageReport = resolve; });
+    })()`);
+    await clickHeaderButton(browser, ["Optimization"]);
+    await browser.waitFor("typeof window.__v95RendererUiFixture.releaseUsageReport === 'function'");
+    await clickHeaderButton(browser, ["Diagnostics"]);
+    await clickHeaderButton(browser, ["Settings"]);
+    await browser.waitFor("document.querySelector('.config-main-content:not([inert]) > .settings-view')");
+    await browser.evaluate(`(() => {
+      const fixture = window.__v95RendererUiFixture;
+      fixture.releaseUsageReport();
+      delete fixture.waitForUsageReport;
+      return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    })()`);
+    assert.equal(await browser.evaluate("document.querySelector('.config-header > button.active').textContent.trim()"), "Settings");
+    assert.equal(await browser.evaluate("document.querySelector('.config-main-content').children.length"), 1);
+    assert(await browser.evaluate("document.querySelector('.config-main-content > .settings-view') !== null"));
+
     // Capture the actual production settings panel in each theme/locale pairing.
     await clickHeaderButton(browser, ["Settings"]);
     await browser.waitFor("document.querySelector('.settings-view .v95-language-settings input[type=checkbox]')");

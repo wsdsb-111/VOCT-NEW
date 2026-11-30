@@ -552,7 +552,7 @@ function registerIpcHandlers(runtime) {
   electron.ipcMain.handle("llm:getSummaryPromptSettings", () => {
     return settingsRepository.getSummaryPromptSettings();
   });
-  electron.ipcMain.handle("usage:getReport", () => usageAnalytics.getReport());
+  electron.ipcMain.handle("usage:getReport", () => usageAnalytics.getReportForUi());
   electron.ipcMain.handle("usage:clear", () => {
     usageAnalytics.clear();
     return { success: true };

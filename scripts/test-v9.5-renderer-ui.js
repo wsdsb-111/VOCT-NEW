@@ -253,6 +253,7 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
     const usageAPI = api("usageAPI", {
       getReport: async () => {
         read("usageAPI", "getReport");
+        await state.waitForUsageReport?.();
         return { recent: [], byRequest: [{ key: "action | deepseek | fixture-model", requests: 2, promptTokens: 100, totalTokens: 110, cacheHitRate: 0.5 }],
           criticalActionRecall: { requests: 2, byAction: [{ actionId: "isInjured", available: 2, observations: 2 }], recent: [] } };
       }
