@@ -248,12 +248,14 @@ function createRunFileManager({ settingsRepository, path, fs, dataDir = null, no
     }
     composeCommandText(command) {
       const ackKind = this.normalizeKind(command.kind).toUpperCase();
-      const begin = command.kind === "action_effect" ? `debug_log = "VOTC:ACTION_BEGIN/ACTION_EFFECT/${command.commandId}"\n` : "";
+      const isAction = command.kind === "action_effect";
+      const begin = isAction ? `debug_log = "VOTC:ACTION_BEGIN/ACTION_EFFECT/${command.commandId}"\n` : "";
+      // The log ACK is authoritative. A fullscreen clipboard event can interrupt the active chat input.
+      const clipboardEvent = isAction ? "" : "\nroot = {trigger_event = mcc_event_v2.9003}";
       const payload = `${begin}${String(command.effectText).trim()}
-debug_log = "VOTC:RUN_ACK/${ackKind}/${command.commandId}"
-root = {trigger_event = mcc_event_v2.9003}`;
+debug_log = "VOTC:RUN_ACK/${ackKind}/${command.commandId}"${clipboardEvent}`;
       if (!/^[A-Za-z0-9_-]+$/.test(command.commandId)) throw new Error("unsafe_run_command_id");
-      const guardVariable = command.kind === "action_effect" ? "votc_last_action_command" : "votc_last_run_command";
+      const guardVariable = isAction ? "votc_last_action_command" : "votc_last_run_command";
       // CK3 polls the carrier repeatedly until Electron consumes ACK. Execute each command once.
       return `if = { limit = { NOT = { has_global_variable = ${guardVariable} } } set_global_variable = { name = ${guardVariable} value = flag:votc_none } }
 if = {

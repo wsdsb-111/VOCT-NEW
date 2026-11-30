@@ -24,7 +24,10 @@ try {
   let text = fs.readFileSync(runFileManager.path, "utf8");
   assert(text.includes(actionEffect));
   assert(text.includes(`VOTC:RUN_ACK/ACTION_EFFECT/${actionCommand.commandId}`));
-  assert(text.includes("root = {trigger_event = mcc_event_v2.9003}"));
+  assert(!text.includes("mcc_event_v2.9003"), "action ACK must not open the legacy fullscreen clipboard event during dialogue");
+  const actionBegin = text.indexOf(`VOTC:ACTION_BEGIN/ACTION_EFFECT/${actionCommand.commandId}`);
+  assert(actionBegin >= 0 && actionBegin < text.indexOf(actionEffect));
+  assert(text.indexOf(actionEffect) < text.indexOf(`VOTC:RUN_ACK/ACTION_EFFECT/${actionCommand.commandId}`));
 
   const { LetterEffectTransport, LetterEffectTransportMode } = createLetterEffectTransport({ settingsRepository, fs, path, runFileManager, dataDir });
   const transport = new LetterEffectTransport();
@@ -41,6 +44,7 @@ try {
   text = fs.readFileSync(runFileManager.path, "utf8");
   assert(text.includes(letterMarker), "matching Action ACK must promote the queued Letter command");
   assert(text.includes(`VOTC:RUN_ACK/LETTER_DIAGNOSTIC/${letterCommand.commandId}`));
+  assert(text.includes("root = {trigger_event = mcc_event_v2.9003}"), "letter transport retains the legacy clipboard callback");
   assert(runFileManager.ackCommand(letterCommand.commandId));
   assert.strictEqual(fs.readFileSync(runFileManager.path, "utf8"), IDLE_CARRIER);
   console.log("VOTC v7.10-RC6 Rev2 RunFile Non-regression: PASS (shared serial queue, command ACK, no overwrite)");

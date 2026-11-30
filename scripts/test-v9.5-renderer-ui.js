@@ -566,6 +566,29 @@ async function main() {
         && state.stateReadsBeforeStream === state.readCalls.filter(key => key === "conversationAPI.getConversationState").length
         && document.querySelector('.chat-input').value === "输入草稿" && !document.querySelector('.chat-input').disabled;
     })()`), true, "stream chunks preserve earlier content, text entry, and avoid repeated presence reads");
+    await browser.evaluate("void (window.__v95RendererUiFixture.focusedInput = document.querySelector('.chat-input'))");
+    for (const suffix of ["甲", "乙"]) {
+      await browser.evaluate(`(() => {
+        const state = window.__v95RendererUiFixture;
+        const { event, old, stream } = state.streamFixture;
+        state.fire(event, [...old, { ...stream, isStreaming: false, streamStatus: 'completed', content: 'Completed ${suffix}' }]);
+        state.fire('electronAPI.onOverlayVisibilityChange', false);
+      })()`);
+      await browser.waitFor("document.querySelector('.App').style.display === 'none' && document.activeElement !== window.__v95RendererUiFixture.focusedInput");
+      await browser.evaluate("window.__v95RendererUiFixture.fire('electronAPI.onOverlayVisibilityChange', true)");
+      await browser.waitFor("document.activeElement === window.__v95RendererUiFixture.focusedInput", { timeout: 5000 });
+      await browser.send("Input.insertText", { text: suffix });
+    }
+    assert.equal(await browser.evaluate("document.querySelector('.chat-input').value"), "输入草稿甲乙", "returning from an overlay refresh preserves the input and Chinese draft across two turns");
+    await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      document.querySelector('.config-button').focus();
+      state.fire('electronAPI.onOverlayVisibilityChange', false);
+    })()`);
+    await browser.waitFor("document.querySelector('.App').style.display === 'none'");
+    await browser.evaluate("window.__v95RendererUiFixture.fire('electronAPI.onOverlayVisibilityChange', true)");
+    await browser.waitFor("document.querySelector('.App').style.display === 'block'");
+    assert.equal(await browser.evaluate("document.activeElement === document.querySelector('.chat-input')"), false, "returning to the overlay does not take focus from a different control");
     assert.deepEqual(browser.errors, [], "the production bundle should boot without runtime exceptions");
     assert.deepEqual(browser.consoleErrors, [], "the production renderer should not log console errors");
     assert.deepEqual(browser.failedRequests, [], "the production entry should load all local assets successfully");

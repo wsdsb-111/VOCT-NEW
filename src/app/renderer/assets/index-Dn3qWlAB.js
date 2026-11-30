@@ -24082,6 +24082,7 @@ function App() {
   const loadSettings = useConfigStore((state) => state.loadSettings);
   const appSettings = useAppSettings();
   const wasShowingSettings = reactExports.useRef(false);
+  const chatInputBeforeHide = reactExports.useRef(null);
   const startupSettingsLoaded = reactExports.useRef(false);
   reactExports.useLayoutEffect(() => {
     const returnToChat = wasShowingSettings.current && !showConfig && showChat && isOverlayVisible;
@@ -24089,7 +24090,14 @@ function App() {
     overlayCanCapture = isOverlayVisible && (showChat || showConfig);
     overlayPressed = false;
     syncOverlayMouseCapture(null, true);
-    if (returnToChat) document.querySelector(".chat-box .chat-input")?.focus({ preventScroll: true });
+    if (isOverlayVisible) {
+      const previousInput = chatInputBeforeHide.current;
+      chatInputBeforeHide.current = null;
+      if (returnToChat) document.querySelector(".chat-box .chat-input")?.focus({ preventScroll: true });
+      else if (showChat && !showConfig && previousInput?.isConnected && document.activeElement === document.body) {
+        previousInput.focus({ preventScroll: true });
+      }
+    }
   }, [showChat, showConfig, isOverlayVisible]);
   reactExports.useEffect(() => {
     const onMouse = event => {
@@ -24135,6 +24143,7 @@ function App() {
   reactExports.useEffect(() => {
     const cleanupChatEvent = window.electronAPI.onChatReset(() => {
       console.log("Chat reset - showing chat interface");
+      chatInputBeforeHide.current = null;
       setShowChat(true);
     });
     return () => {
@@ -24156,6 +24165,7 @@ function App() {
   reactExports.useEffect(() => {
     const cleanupHideChat = window.electronAPI.onHideChat(() => {
       console.log("Hide chat event received - hiding both chat and config");
+      chatInputBeforeHide.current = null;
       setShowChat(false);
       setShowConfig(false);
     });
@@ -24166,6 +24176,8 @@ function App() {
   reactExports.useEffect(() => {
     const cleanup = window.electronAPI?.onOverlayVisibilityChange((isVisible) => {
       console.log("Overlay visibility changed:", isVisible);
+      const focused = document.activeElement;
+      if (!isVisible && focused?.matches(".chat-box .chat-input")) chatInputBeforeHide.current = focused;
       setIsOverlayVisible(isVisible);
     });
     return cleanup;
