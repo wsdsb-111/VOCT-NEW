@@ -23693,17 +23693,6 @@ function WorldlineView() {
     ] })
   ] });
 }
-const ConfigTabPages = {
-  connection: ConnectionView,
-  settings: SettingsView,
-  actions: ActionsView,
-  prompts: PromptsView,
-  summaries: SummariesView,
-  optimization: OptimizationView,
-  worldline: WorldlineView,
-  providerDiagnostics: ProviderDiagnosticsView
-};
-
 function ConfigPanel({ onClose }) {
   const [viewport, setViewport] = reactExports.useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   reactExports.useEffect(() => { const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight }); window.addEventListener("resize", resize); return () => window.removeEventListener("resize", resize); }, []);
@@ -23713,7 +23702,19 @@ function ConfigPanel({ onClose }) {
   const appSettings = useConfigStore((state) => state.appSettings);
   const [currentTab, setCurrentTab] = reactExports.useState("connection");
   const renderedTab = reactExports.useDeferredValue(currentTab);
-  const currentPage = reactExports.useMemo(() => jsxRuntimeExports.jsx(ConfigTabPages[renderedTab], {}), [renderedTab]);
+  const currentPage = reactExports.useMemo(() => {
+    const Page = {
+      connection: ConnectionView,
+      settings: SettingsView,
+      actions: ActionsView,
+      prompts: PromptsView,
+      summaries: SummariesView,
+      optimization: OptimizationView,
+      worldline: WorldlineView,
+      providerDiagnostics: ProviderDiagnosticsView
+    }[renderedTab];
+    return jsxRuntimeExports.jsx(Page, {});
+  }, [renderedTab]);
   const [appVersion, setAppVersion] = reactExports.useState("");
   const [courtTheme, setCourtTheme] = reactExports.useState(() => {
     const savedTheme = window.localStorage.getItem("votc-ui-theme");
