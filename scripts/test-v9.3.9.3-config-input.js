@@ -8,13 +8,16 @@ const source = fs.readFileSync(path.join(__dirname, "../src/app/renderer/assets/
 const appStart = source.indexOf("function App() {");
 const appEnd = source.indexOf("\nconst {", appStart);
 assert(appStart >= 0 && appEnd > appStart);
-const captureStart = source.indexOf("function syncOverlayMouseCapture() {");
-const captureSource = captureStart < 0 ? "" : source.slice(captureStart, source.indexOf("\nconst useWindowEvents", captureStart));
+const captureStart = source.indexOf("const INTERACTIVE_OVERLAY =");
+const captureSource = captureStart < 0 ? "" : source.slice(captureStart, source.indexOf("\nfunction useDraggableResizable", captureStart));
 
 function fixture({ chat = true, overPanel = true } = {}) {
   const state = [chat, true, true];
   let cursor = 0;
   let effects = [];
+  const refs = [];
+  let textareaFocused = 0;
+  const mouseEvents = {};
   let tree;
   const frames = new Map();
   let frameId = 0;
@@ -26,8 +29,11 @@ function fixture({ chat = true, overPanel = true } = {}) {
   }
   const context = vm.createContext({
     console: { log() {} },
-    window: { electronAPI, localStorage: { getItem: () => null } },
-    document: { querySelector: () => state[2] && overPanel && (state[0] || state[1]) ? {} : null,
+    window: { electronAPI, localStorage: { getItem: () => null },
+      addEventListener(type, callback) { mouseEvents[type] = callback; }, removeEventListener() {} },
+    document: { querySelector: () => state[0] ? { focus() { textareaFocused++; } } : null,
+      elementFromPoint: () => ({ closest: () => state[2] && overPanel && (state[0] || state[1]) }),
+      addEventListener() {}, removeEventListener() {},
       documentElement: { setAttribute() {}, style: { setProperty() {} } } },
     requestAnimationFrame(callback) { const id = ++frameId; frames.set(id, callback); return id; },
     cancelAnimationFrame(id) { frames.delete(id); },
@@ -40,7 +46,12 @@ function fixture({ chat = true, overPanel = true } = {}) {
         if (state[index] === undefined) state[index] = initial;
         return [state[index], next => { state[index] = typeof next === "function" ? next(state[index]) : next; }];
       },
+      useRef(initial) {
+        const index = cursor++;
+        return refs[index] ||= { current: initial };
+      },
       useEffect(effect) { effects.push(effect); },
+      useLayoutEffect(effect) { effects.push(effect); },
       useCallback: callback => callback
     },
     jsxRuntimeExports: { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }
@@ -55,7 +66,11 @@ function fixture({ chat = true, overPanel = true } = {}) {
   function flush() { for (const [id, callback] of frames) { frames.delete(id); callback(); } }
   render();
   flush();
-  return { state, captures, listeners, render, flush,
+  mouseEvents.mousemove({ type: "mousemove", clientX: 100, clientY: 200, buttons: 0, target: {
+    closest: () => overPanel
+  } });
+  return { state, captures, listeners, render, flush, mouseEvents,
+    get textareaFocused() { return textareaFocused; },
     close(mode) {
       if (mode === "close") tree.props.children.find(child => child?.type === "ConfigPanel").props.onClose();
       else if (mode === "shortcut") listeners.onToggleSettings();
@@ -69,6 +84,7 @@ for (const mode of ["close", "shortcut", "gear"]) {
   const chat = fixture();
   chat.close(mode);
   assert.equal(chat.state[1], false);
+  assert.equal(chat.textareaFocused, 1, `${mode}: settings returns focus to the chat textarea`);
   assert.equal(chat.captures.at(-1), false, `${mode}: returning over chat must capture input without another mouse-enter event`);
   const outside = fixture({ overPanel: false });
   outside.close(mode);

@@ -73,6 +73,29 @@ assert(changedState.messages.some(message => message.content.includes("999")), "
 f.responder.gold = 123;
 f.history[0].content = "EDITED HISTORY";
 fallback(build());
+// The archived live diff most often breaks on the old turn-timing message.
+const timed = createFixture("v813-success-frozen");
+timed.promptSettings.blocks.find(block => block.id === "examples").enabled = false;
+const timedRuntime = createPromptRuntime(path.resolve(__dirname, "../src/app/main"), timed);
+const timedBuild = () => timedRuntime.PromptBuilder.buildMessagesWithTokenCount(timed.history, timed.responder, timed.gameData,
+  timed.currentSessionSummary, timed.memoryContext, config);
+timed.memoryContext.turnTimingText = "TURN_TIME_PREVIOUS";
+const oldTimed = prepareGlmAppendLayout(timedBuild(), config, null);
+assert(oldTimed.receipt);
+timed.history.push({ role: "assistant", content: "Timing reply" }, { role: "user", content: "Current timing question" });
+timed.memoryContext.turnTimingText = "TURN_TIME_LATEST";
+timed.memoryContext.coveragePatchText = "WORLDLINE_LATEST_SCOPED";
+const canonicalTimed = timedBuild();
+const nextTimed = prepareGlmAppendLayout(canonicalTimed, config, oldTimed.receipt);
+assert.equal(nextTimed.build.glmAppendLayoutApplied, true);
+const prefixLength = oldTimed.build.messages.length - oldTimed.receipt.tailCount;
+assert.deepEqual(nextTimed.build.messages.slice(0, prefixLength), oldTimed.build.messages.slice(0, prefixLength));
+assert.deepEqual(nextTimed.build.messages.map(fingerprint).sort(), canonicalTimed.messages.map(fingerprint).sort());
+assert(!nextTimed.build.messages.some(message => message.content.includes("TURN_TIME_PREVIOUS")));
+const tail = nextTimed.build.messages.slice(-nextTimed.receipt.tailCount).map(message => message.content).join("\n");
+assert(tail.includes("TURN_TIME_LATEST"));
+assert(tail.includes("WORLDLINE_LATEST_SCOPED"));
+
 (async () => {
   const { Conversation } = require("../src/app/main/conversation/conversation");
   const { ProviderRegistry, LLMManager } = require("../src/app/main/provider-service");

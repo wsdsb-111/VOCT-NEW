@@ -1,5 +1,7 @@
 "use strict";
 
+const UI_LANGUAGES = new Set(["zh-CN", "en-US", "ru", "fr", "de", "es", "pl", "ko", "ja"]);
+
 const { validateContextConfiguration } = require("../providers/request-budget");
 
 function createSettingsRepository({ Store, schema, SecureProviderSecrets, electron, providerTypes, defaultProviderConfigs, defaultActiveProvider, promptConfigManager, logVerboseLLM, hashPromptAsset, path, fs, promptsDir, defaultPromptsDir, defaultMainTemplatePath, legacyBundledPromptHashes }) {
@@ -298,10 +300,10 @@ function createSettingsRepository({ Store, schema, SecureProviderSecrets, electr
     }
     getUiLanguage() {
       const language = this.store.get("uiLanguage", "zh-CN");
-      return language === "zh-CN" || language === "en-US" ? language : "zh-CN";
+      return UI_LANGUAGES.has(language) ? language : "zh-CN";
     }
     saveUiLanguage(language) {
-      if (language !== "zh-CN" && language !== "en-US") throw new Error("ui_language_invalid");
+      if (!UI_LANGUAGES.has(language)) throw new Error("ui_language_invalid");
       this.store.set("uiLanguage", language);
       console.log("UI language setting saved:", language);
     }

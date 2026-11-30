@@ -68,13 +68,19 @@ repository = new SettingsRepository();
 assert.strictEqual(repository.getUiLanguage(), "zh-CN", "the UI language switches back and survives restart");
 assert.strictEqual(repository.getLanguage(), "en", "restarting after UI changes preserves the old Action language");
 
-for (const invalid of ["zh", "en", "ru", "", null, undefined, {}, []]) {
+for (const language of ["ru", "fr", "de", "es", "pl", "ko", "ja"]) {
+  repository.saveUiLanguage(language);
+  repository = new SettingsRepository();
+  assert.equal(repository.getUiLanguage(), language, "the restored UI language survives restart");
+  assert.equal(repository.getLanguage(), "en", "restoring a UI locale must preserve the legacy Action language");
+}
+for (const invalid of ["zh", "en", "it", "", null, undefined, {}, []]) {
   const before = JSON.stringify(repository.store.store);
   assert.throws(() => repository.saveUiLanguage(invalid), /ui_language_invalid/, `invalid UI language is rejected: ${String(invalid)}`);
   assert.strictEqual(JSON.stringify(repository.store.store), before, "invalid UI language writes no settings");
 }
 
-repository.store.set("uiLanguage", "fr");
+repository.store.set("uiLanguage", "it");
 assert.strictEqual(repository.getUiLanguage(), "zh-CN", "an unsupported stored UI language falls back safely");
 assert.strictEqual(repository.getLanguage(), "en", "invalid UI language data does not change legacy language");
 repository.saveUiLanguage("en-US");

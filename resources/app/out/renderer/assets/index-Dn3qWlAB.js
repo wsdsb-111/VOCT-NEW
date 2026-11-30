@@ -60,7 +60,7 @@ function V95UiSettings() {
     error && jsxRuntimeExports.jsx("p", { role: "status", children: error })
   ] });
 }
-const VOTC_FEATURE_VERSION = "V9.8.5";
+const VOTC_FEATURE_VERSION = "V9.9.0";
 const VOTC_WORKSHOP_MOD_VERSION = "2.0.5";
 function getDefaultExportFromCjs(x) {
   return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
@@ -15946,7 +15946,7 @@ const ActionApprovalItem = ({ entry }) => {
   ] });
 };
 const AlertIcon = "" + new URL("Alert-FVm_0HKZ.png", import.meta.url).href;
-const MessageItem = ({ entry }) => {
+const MessageItem = reactExports.memo(({ entry }) => {
   const { t } = useTranslation();
   const [isEditing, setIsEditing] = reactExports.useState(false);
   const [editContent, setEditContent] = reactExports.useState("");
@@ -16057,10 +16057,9 @@ const MessageItem = ({ entry }) => {
       ] })
     ] })
   ] }) });
-};
-const MessageList = ({
+});
+const MessageList = reactExports.memo(({
   entries,
-  scrollRef,
   containerRef,
   onScroll
 }) => {
@@ -16070,13 +16069,12 @@ const MessageList = ({
       className: "messages-container",
       ref: containerRef,
       onScroll,
-      children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "messages", children: [
-        entries.map((entry) => /* @__PURE__ */ jsxRuntimeExports.jsx(MessageItem, { entry }, entry.id)),
-        /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref: scrollRef })
-      ] })
+      children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "messages",
+        children: entries.map((entry) => /* @__PURE__ */ jsxRuntimeExports.jsx(MessageItem, { entry }, entry.id))
+      })
     }
   );
-};
+});
 const ChatButtons = ({
   onLeave,
   onToggleConfig,
@@ -16438,6 +16436,7 @@ const ActionCommandInput = ({
     setCurrentField(null);
   };
   const handleKeyDown = (e) => {
+    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && (currentField || openEnumArg)) {
       e.preventDefault();
       setCurrentField(null);
@@ -16652,12 +16651,12 @@ const ActionCommandInput = ({
   ] });
 };
 const useAutoScroll = () => {
-  const messagesEndRef = reactExports.useRef(null);
   const containerRef = reactExports.useRef(null);
   const shouldAutoScrollRef = reactExports.useRef(true);
   const scrollToBottom = reactExports.useCallback(() => {
     if (shouldAutoScrollRef.current) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      const container = containerRef.current;
+      if (container) container.scrollTo({ top: container.scrollHeight, behavior: "instant" });
     }
   }, []);
   const isAtBottom = reactExports.useCallback(() => {
@@ -16675,128 +16674,57 @@ const useAutoScroll = () => {
     }
   }, [isAtBottom]);
   return {
-    messagesEndRef,
     containerRef,
     scrollToBottom,
     handleScroll
   };
 };
+function reconcileConversationEntries(previous, incoming) {
+  const entries = incoming.map((row, index) => {
+    const prior = previous[index];
+    const datetime = new Date(row.datetime);
+    if (row.type === "message") {
+      const { id, type, role, name, content, isStreaming, streamStatus } = row;
+      if (prior?.type === type && prior.id === id && prior.role === role && prior.name === name
+        && prior.content === content && prior.isStreaming === isStreaming && prior.streamStatus === streamStatus
+        && Object.is(prior.datetime.getTime(), datetime.getTime())) return prior;
+      return { id, type, role, name, content, isStreaming, streamStatus, datetime };
+    }
+    const { id, type, associatedMessageId } = row;
+    const next = type === "action-feedback" ? { id, type, associatedMessageId, feedbacks: row.feedbacks, datetime }
+      : type === "action-approval" ? { id, type, associatedMessageId, datetime, action: row.action, status: row.status,
+        previewFeedback: row.previewFeedback, previewSentiment: row.previewSentiment,
+        resultFeedback: row.resultFeedback, resultSentiment: row.resultSentiment }
+      : { id, type, content: row.content, datetime, details: row.details, memoryBudgetDetails: row.memoryBudgetDetails || null };
+    return prior && prior.id === id && prior.type === type && JSON.stringify(prior) === JSON.stringify(next) ? prior : next;
+  });
+  return entries.length === previous.length && entries.every((entry, index) => entry === previous[index]) ? previous : entries;
+}
 const useConversationEntries = () => {
   const [entries, setEntries] = reactExports.useState([]);
-  const entriesRequest = reactExports.useRef(0);
   reactExports.useEffect(() => {
     let disposed = false;
-    const requestId = ++entriesRequest.current;
-    const loadInitialEntries = async () => {
-      try {
-        const backendEntries = await window.conversationAPI.getConversationEntries();
-        if (disposed || requestId !== entriesRequest.current) return;
-        const convertedEntries = backendEntries.map((entry) => {
-          if (entry.type === "message") {
-            return {
-              id: entry.id,
-              type: entry.type,
-              role: entry.role,
-              name: entry.name,
-              content: entry.content,
-              datetime: new Date(entry.datetime),
-              // Ensure Date object
-              isStreaming: entry.isStreaming,
-              streamStatus: entry.streamStatus
-            };
-          } else if (entry.type === "action-feedback") {
-            return {
-              id: entry.id,
-              type: entry.type,
-              associatedMessageId: entry.associatedMessageId,
-              feedbacks: entry.feedbacks,
-              datetime: new Date(entry.datetime)
-            };
-          } else if (entry.type === "action-approval") {
-            return {
-              id: entry.id,
-              type: entry.type,
-              associatedMessageId: entry.associatedMessageId,
-              action: entry.action,
-              status: entry.status,
-              previewFeedback: entry.previewFeedback,
-              previewSentiment: entry.previewSentiment,
-              resultFeedback: entry.resultFeedback,
-              resultSentiment: entry.resultSentiment,
-              datetime: new Date(entry.datetime)
-            };
-          } else {
-            return {
-              id: entry.id,
-              type: entry.type,
-              content: entry.content,
-              datetime: new Date(entry.datetime),
-              // Ensure Date object
-              details: entry.details,
-              memoryBudgetDetails: entry.memoryBudgetDetails || null
-            };
-          }
-        });
-        setEntries(convertedEntries);
-      } catch (error) {
-        console.error("Failed to load conversation entries:", error);
-      }
-    };
-    loadInitialEntries();
-    return () => { disposed = true; entriesRequest.current++; };
-  }, []);
-  reactExports.useEffect(() => {
-    const cleanup = window.conversationAPI.onConversationUpdate((backendEntries) => {
-      entriesRequest.current++;
-      const convertedEntries = backendEntries.map((entry) => {
-        if (entry.type === "message") {
-          return {
-            id: entry.id,
-            type: entry.type,
-            role: entry.role,
-            name: entry.name,
-            content: entry.content,
-            datetime: new Date(entry.datetime),
-            // Ensure Date object
-            isStreaming: entry.isStreaming,
-            streamStatus: entry.streamStatus
-          };
-        } else if (entry.type === "action-feedback") {
-          return {
-            id: entry.id,
-            type: entry.type,
-            associatedMessageId: entry.associatedMessageId,
-            feedbacks: entry.feedbacks,
-            datetime: new Date(entry.datetime)
-          };
-        } else if (entry.type === "action-approval") {
-          return {
-            id: entry.id,
-            type: entry.type,
-            associatedMessageId: entry.associatedMessageId,
-            action: entry.action,
-            status: entry.status,
-            previewFeedback: entry.previewFeedback,
-            previewSentiment: entry.previewSentiment,
-            resultFeedback: entry.resultFeedback,
-            resultSentiment: entry.resultSentiment,
-            datetime: new Date(entry.datetime)
-          };
-        } else {
-          return {
-            id: entry.id,
-            type: entry.type,
-            content: entry.content,
-            datetime: new Date(entry.datetime),
-            // Ensure Date object
-            details: entry.details,
-            memoryBudgetDetails: entry.memoryBudgetDetails || null
-          };
-        }
+    let receivedUpdate = false;
+    let frame = 0;
+    let pending;
+    const cleanup = window.conversationAPI.onConversationUpdate(backendEntries => {
+      receivedUpdate = true;
+      pending = backendEntries;
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const latest = pending;
+        setEntries(previous => reconcileConversationEntries(previous, latest));
       });
-      setEntries(convertedEntries);
     });
-    return cleanup;
+    window.conversationAPI.getConversationEntries().then(initial => {
+      if (!disposed && !receivedUpdate) setEntries(previous => reconcileConversationEntries(previous, initial));
+    }).catch(error => console.error("Failed to load conversation entries:", error));
+    return () => {
+      disposed = true;
+      if (frame) cancelAnimationFrame(frame);
+      cleanup();
+    };
   }, []);
   const sendMessage = reactExports.useCallback(async (content) => {
     if (content.trim() === "") return;
@@ -16904,29 +16832,20 @@ const ContextUsageIndicator = ({ snapshot }) => {
     }, `${row.responderId}:${row.requestId}`)
   ] });
 };
-function syncOverlayMouseCapture() {
-  const overPanel = document.querySelector(".chat-box:hover, .minimize-button:hover, .config-panel-container:hover, .v95-dialog-layer:hover");
-  window.electronAPI?.setIgnoreMouseEvents(!overPanel);
+const INTERACTIVE_OVERLAY = ".chat-box, .minimize-button, .config-panel-container, .v95-dialog-layer, .language-dropdown, .compact-dropdown, .modal-overlay, .modal-backdrop";
+let overlayPointer = null;
+let overlayPressed = false;
+let overlayCanCapture = false;
+let overlayIgnoringMouse = null;
+
+function syncOverlayMouseCapture(target, force = false) {
+  if (!target && overlayPointer) target = document.elementFromPoint(...overlayPointer);
+  const ignore = !overlayCanCapture || !(overlayPressed || target?.closest?.(INTERACTIVE_OVERLAY));
+  if (force || overlayIgnoringMouse !== ignore) {
+    overlayIgnoringMouse = ignore;
+    window.electronAPI?.setIgnoreMouseEvents(ignore);
+  }
 }
-const useWindowEvents = () => {
-  const handleChatBoxMouseEnter = reactExports.useCallback(() => {
-    window.electronAPI?.setIgnoreMouseEvents(false);
-  }, []);
-  const handleChatBoxMouseLeave = reactExports.useCallback(() => {
-    requestAnimationFrame(syncOverlayMouseCapture);
-  }, []);
-  const handleLeave = reactExports.useCallback((resetChat) => {
-    window.electronAPI.hideWindow();
-    window.electronAPI?.setIgnoreMouseEvents(true);
-    window.conversationAPI.reset();
-    resetChat();
-  }, []);
-  return {
-    handleChatBoxMouseEnter,
-    handleChatBoxMouseLeave,
-    handleLeave
-  };
-};
 function useDraggableResizable(options = {}) {
   const {
     initialPosition = { x: 30, y: 30 },
@@ -17088,8 +17007,7 @@ function Chat({ onToggleConfig }) {
   });
   const { entries, sendMessage } = useConversationEntries();
   const contextUsage = useConversationContextUsage();
-  const { handleChatBoxMouseEnter, handleChatBoxMouseLeave, handleLeave } = useWindowEvents();
-  const { messagesEndRef, containerRef, scrollToBottom, handleScroll } = useAutoScroll();
+  const { containerRef, scrollToBottom, handleScroll } = useAutoScroll();
   const {
     position,
     size,
@@ -17108,26 +17026,25 @@ function Chat({ onToggleConfig }) {
   reactExports.useEffect(() => {
     scrollToBottom();
   }, [entries, scrollToBottom]);
+  const stateRequest = reactExports.useRef(0);
   const refreshConversationState = reactExports.useCallback(async () => {
+    const revision = ++stateRequest.current;
     try {
       const state = await window.conversationAPI.getConversationState();
-      setConversationState(state);
+      if (revision === stateRequest.current) setConversationState(state);
     } catch (error) {
       console.error("Failed to fetch conversation state:", error);
     }
   }, []);
+  const latestEntry = entries.at(-1);
   reactExports.useEffect(() => {
     refreshConversationState();
-  }, [entries, refreshConversationState]);
+  }, [entries.length, latestEntry?.id, isStreaming, refreshConversationState]);
   const resetChat = () => {
     setInputValue("");
   };
   const toggleMinimize = () => {
-    const newState = !isMinimized;
-    setIsMinimized(newState);
-    if (newState) {
-      window.electronAPI?.setIgnoreMouseEvents(true);
-    }
+    setIsMinimized(value => !value);
   };
   const handleSend = reactExports.useCallback(() => {
     const message = inputValue;
@@ -17140,9 +17057,9 @@ function Chat({ onToggleConfig }) {
     if (inputValue.startsWith("/")) {
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !isStreaming) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
       e.preventDefault();
-      handleSend();
+      if (!isStreaming) handleSend();
     }
   };
   const handleCommandStateChange = reactExports.useCallback((state) => {
@@ -17188,6 +17105,7 @@ function Chat({ onToggleConfig }) {
   const handlePauseConversation = async () => {
     try {
       await window.conversationAPI.pauseConversation();
+      await refreshConversationState();
     } catch (error) {
       console.error("Failed to pause conversation:", error);
     }
@@ -17195,6 +17113,7 @@ function Chat({ onToggleConfig }) {
   const handleResumeConversation = async () => {
     try {
       await window.conversationAPI.resumeConversation();
+      await refreshConversationState();
     } catch (error) {
       console.error("Failed to resume conversation:", error);
     }
@@ -17236,8 +17155,6 @@ function Chat({ onToggleConfig }) {
       {
         className: "minimize-button",
         onClick: toggleMinimize,
-        onMouseEnter: handleChatBoxMouseEnter,
-        onMouseLeave: handleChatBoxMouseLeave,
         style: {
           pointerEvents: "auto"
         },
@@ -17247,8 +17164,6 @@ function Chat({ onToggleConfig }) {
     !isMinimized && /* @__PURE__ */ jsxRuntimeExports.jsxs(
       "div",
       {
-        onMouseEnter: handleChatBoxMouseEnter,
-        onMouseLeave: handleChatBoxMouseLeave,
         className: "chat-box",
         style: {
           pointerEvents: "auto",
@@ -17412,7 +17327,6 @@ function Chat({ onToggleConfig }) {
             MessageList,
             {
               entries,
-              scrollRef: messagesEndRef,
               containerRef,
               onScroll: handleScroll
             }
@@ -17463,19 +17377,22 @@ function Chat({ onToggleConfig }) {
                 onChange: setInputValue,
                 onKeyPress: handleKeyPress,
                 onCommandStateChange: handleCommandStateChange,
-                placeholder: t("chat.writeMessage"),
-                disabled: isStreaming
+                placeholder: t("chat.writeMessage")
               }
             ),
             /* @__PURE__ */ jsxRuntimeExports.jsx(
               ChatButtons,
               {
-                onLeave: () => handleLeave(resetChat),
+                onLeave: () => {
+                  window.electronAPI.hideWindow();
+                  window.conversationAPI.reset();
+                  resetChat();
+                },
                 onToggleConfig,
                 onCancel: handleCancelStream,
                 onPause: handlePauseConversation,
                 onResume: handleResumeConversation,
-                onExecuteAction: handleExecuteAction,
+                onExecuteAction: isStreaming ? null : handleExecuteAction,
                 isStreaming,
                 isPaused: conversationState.isPaused,
                 queueLength: conversationState.queueLength,
@@ -22520,8 +22437,15 @@ const discordIcon = "data:image/svg+xml,%3c?xml%20version='1.0'%20encoding='UTF-
 const logsIcon = "data:image/svg+xml,%3csvg%20class='svg-icon'%20style='width:%201em;%20height:%201em;vertical-align:%20middle;fill:%20currentColor;overflow:%20hidden;'%20viewBox='0%200%201024%201024'%20version='1.1'%20xmlns='http://www.w3.org/2000/svg'%3e%3cpath%20d='M426.666667%20170.666667H170.666667c-47.146667%200-84.906667%2038.186667-84.906667%2085.333333L85.333333%20768c0%2047.146667%2038.186667%2085.333333%2085.333334%2085.333333h682.666666c47.146667%200%2085.333333-38.186667%2085.333334-85.333333V341.333333c0-47.146667-38.186667-85.333333-85.333334-85.333333H512l-85.333333-85.333333z'%20/%3e%3c/svg%3e";
 const languageIcon = "data:image/svg+xml,%3csvg%20width='512'%20height='512'%20viewBox='0%200%20512%20512'%20fill='none'%20xmlns='http://www.w3.org/2000/svg'%3e%3cg%20clip-path='url(%23clip0_78_5)'%3e%3cpath%20d='M256%200C397.385%200%20512%20114.615%20512%20256C512%20397.385%20397.385%20512%20256%20512C114.615%20512%200%20397.385%200%20256C0%20114.615%20114.615%200%20256%200ZM350.315%20193.31C346.63%20193.31%20343.027%20194.404%20339.964%20196.453C336.901%20198.502%20334.515%20201.415%20333.108%20204.821L256.951%20389.291C256.004%20391.553%20255.514%20393.98%20255.508%20396.433C255.502%20398.885%20255.98%20401.314%20256.915%20403.581C257.851%20405.848%20259.225%20407.908%20260.959%20409.643C262.693%20411.377%20264.753%20412.751%20267.02%20413.687C269.286%20414.622%20271.717%20415.102%20274.169%20415.096C276.621%20415.09%20279.048%20414.599%20281.311%20413.652C283.573%20412.706%20285.626%20411.322%20287.352%20409.579C289.077%20407.837%20290.442%20405.769%20291.366%20403.498L306.877%20365.937H393.755L409.266%20403.498C410.672%20406.906%20413.058%20409.821%20416.122%20411.871C419.186%20413.921%20422.79%20415.015%20426.477%20415.015C429.536%20415.013%20432.548%20414.258%20435.245%20412.815C437.943%20411.373%20440.242%20409.287%20441.942%20406.744C443.642%20404.201%20444.69%20401.278%20444.991%20398.233C445.293%20395.189%20444.84%20392.118%20443.672%20389.291H443.68L367.523%20204.821C366.117%20201.415%20363.73%20198.502%20360.667%20196.453C357.604%20194.404%20354.001%20193.31%20350.315%20193.31ZM201.391%2063C196.453%2063%20191.718%2064.961%20188.227%2068.4521C184.735%2071.9434%20182.774%2076.6789%20182.774%2081.6162V98.54H84.6162C79.6789%2098.54%2074.9434%20100.501%2071.4521%20103.992C67.961%20107.483%2066%20112.219%2066%20117.156C66%20122.093%2067.9612%20126.828%2071.4521%20130.319C74.9434%20133.811%2079.6789%20135.772%2084.6162%20135.772H251.527C243.472%20158.577%20228.638%20194.582%20206.011%20227.465C179.44%20192.206%20169.562%20169.388%20169.48%20169.188C167.535%20164.692%20163.895%20161.143%20159.35%20159.312C154.805%20157.482%20149.721%20157.518%20145.202%20159.411C140.683%20161.304%20137.092%20164.903%20135.209%20169.426C133.326%20173.949%20133.302%20179.032%20135.143%20183.573C135.633%20184.741%20147.455%20212.538%20179.872%20254.594C180.651%20255.601%20181.42%20256.583%20182.19%20257.564C148.986%20295.093%20116.407%20318.372%20102.775%20325.886C98.4407%20328.25%2095.2224%20332.24%2093.8291%20336.977C92.4359%20341.713%2092.9815%20346.81%2095.3457%20351.145C97.71%20355.479%20101.7%20358.698%20106.437%20360.091C111.173%20361.484%20116.27%20360.938%20120.604%20358.574C122.432%20357.576%20161.729%20335.82%20206.603%20286.148C225.659%20306.525%20238.758%20316.138%20239.545%20316.696C241.525%20318.134%20243.77%20319.168%20246.149%20319.738C248.529%20320.308%20250.998%20320.403%20253.415%20320.018C255.832%20319.632%20258.149%20318.775%20260.233%20317.493C262.318%20316.212%20264.13%20314.532%20265.565%20312.55V312.559C268.458%20308.564%20269.646%20303.583%20268.87%20298.713C268.094%20293.842%20265.418%20289.479%20261.428%20286.58C261.258%20286.453%20248.734%20277.162%20230.55%20257.192C264.101%20211.769%20283.106%20160.092%20290.857%20135.772H318.164C323.101%20135.772%20327.837%20133.811%20331.328%20130.319C334.819%20126.828%20336.78%20122.093%20336.78%20117.156C336.78%20112.219%20334.819%20107.483%20331.328%20103.992C327.837%20100.501%20323.101%2098.54%20318.164%2098.54H220.007V81.6162C220.007%2076.6789%20218.045%2071.9434%20214.554%2068.4521C211.063%2064.9612%20206.328%2063.0001%20201.391%2063ZM378.388%20328.704H322.252L350.32%20260.713L378.388%20328.704Z'%20fill='%23D9D9D9'/%3e%3c/g%3e%3cdefs%3e%3cclipPath%20id='clip0_78_5'%3e%3crect%20width='512'%20height='512'%20fill='white'/%3e%3c/clipPath%3e%3c/defs%3e%3c/svg%3e";
 const languages = [
-  { code: "en", name: "English", nativeName: "English" },
-  { code: "zh", name: "Chinese", nativeName: "简体中文" }
+  { code: "zh", locale: "zh-CN", nativeName: "简体中文" },
+  { code: "en", locale: "en-US", nativeName: "English" },
+  { code: "fr", locale: "fr", nativeName: "Français" },
+  { code: "de", locale: "de", nativeName: "Deutsch" },
+  { code: "es", locale: "es", nativeName: "Español" },
+  { code: "pl", locale: "pl", nativeName: "Polski" },
+  { code: "ru", locale: "ru", nativeName: "Русский" },
+  { code: "ja", locale: "ja", nativeName: "日本語" },
+  { code: "ko", locale: "ko", nativeName: "한국어" }
 ];
 function LanguageSelector() {
   const { i18n } = useTranslation();
@@ -22563,9 +22487,9 @@ function LanguageSelector() {
       });
     }
   }, [isOpen]);
-  const handleLanguageChange = async (langCode) => {
+  const handleLanguageChange = async (locale) => {
     try {
-      const result = await v95Runtime.setUiLanguage(langCode === "en" ? "en-US" : "zh-CN");
+      const result = await v95Runtime.setUiLanguage(locale);
       if (!result.success) { window.alert(v95Runtime.t(`errors.${result.errorCode || "EFFECT_UNKNOWN"}`)); return; }
       setIsOpen(false);
     } catch (_error) {
@@ -22580,7 +22504,7 @@ function LanguageSelector() {
         ref: buttonRef,
         className: "tooltip-button",
         onClick: () => setIsOpen(!isOpen),
-        title: currentLanguage.name,
+        title: currentLanguage.nativeName,
         children: /* @__PURE__ */ jsxRuntimeExports.jsx("img", { src: languageIcon, alt: "Language", className: "tooltip-icon" })
       }
     ),
@@ -22597,14 +22521,14 @@ function LanguageSelector() {
           },
           children: [
             /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "language-dropdown-header", children: [
-              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "language-dropdown-title", children: "Language" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "language-dropdown-title", children: v95Runtime.t("settings.uiLanguage") }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "current-language", children: currentLanguage.nativeName })
             ] }),
             /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "language-list", children: languages.map((lang) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
               "button",
               {
                 className: `language-option ${lang.code === i18n.language ? "active" : ""}`,
-                onClick: () => handleLanguageChange(lang.code),
+                onClick: () => handleLanguageChange(lang.locale),
                 children: [
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "lang-code", children: lang.code.toUpperCase() }),
                   /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "lang-name", children: lang.nativeName }),
@@ -23815,12 +23739,6 @@ function ConfigPanel({ onClose }) {
   if (!appSettings) {
     return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { children: t("settings.loadingSettings") });
   }
-  const handleMouseEnter = () => {
-    window.electronAPI?.setIgnoreMouseEvents(false);
-  };
-  const handleMouseLeave = () => {
-    requestAnimationFrame(syncOverlayMouseCapture);
-  };
   const handleDiscordClick = async () => {
     try {
       await window.electronAPI?.openExternal("https://discord.gg/ESYt5cvrKs");
@@ -23844,8 +23762,6 @@ function ConfigPanel({ onClose }) {
     "div",
     {
       className: "config-panel-container",
-      onMouseEnter: handleMouseEnter,
-      onMouseLeave: handleMouseLeave,
       style: {
         pointerEvents: "auto",
         position: "absolute",
@@ -24155,10 +24071,40 @@ function App() {
   const [isOverlayVisible, setIsOverlayVisible] = reactExports.useState(true);
   const loadSettings = useConfigStore((state) => state.loadSettings);
   const appSettings = useAppSettings();
-  reactExports.useEffect(() => {
-    const frame = requestAnimationFrame(syncOverlayMouseCapture);
-    return () => cancelAnimationFrame(frame);
+  const wasShowingSettings = reactExports.useRef(false);
+  const startupSettingsLoaded = reactExports.useRef(false);
+  reactExports.useLayoutEffect(() => {
+    const returnToChat = wasShowingSettings.current && !showConfig && showChat && isOverlayVisible;
+    wasShowingSettings.current = showConfig;
+    overlayCanCapture = isOverlayVisible && (showChat || showConfig);
+    overlayPressed = false;
+    syncOverlayMouseCapture(null, true);
+    if (returnToChat) document.querySelector(".chat-box .chat-input")?.focus({ preventScroll: true });
   }, [showChat, showConfig, isOverlayVisible]);
+  reactExports.useEffect(() => {
+    const onMouse = event => {
+      overlayPointer = [event.clientX, event.clientY];
+      if (event.type === "mousedown") overlayPressed = !!event.target?.closest?.(INTERACTIVE_OVERLAY);
+      if (!event.buttons) overlayPressed = false;
+      syncOverlayMouseCapture(event.target);
+    };
+    const clearPointer = () => {
+      overlayPointer = null;
+      overlayPressed = false;
+      syncOverlayMouseCapture();
+    };
+    const onFocus = () => syncOverlayMouseCapture(null, true);
+    for (const type of ["mousemove", "mousedown", "mouseup"]) window.addEventListener(type, onMouse, true);
+    document.addEventListener("mouseleave", clearPointer);
+    window.addEventListener("blur", clearPointer);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      for (const type of ["mousemove", "mousedown", "mouseup"]) window.removeEventListener(type, onMouse, true);
+      document.removeEventListener("mouseleave", clearPointer);
+      window.removeEventListener("blur", clearPointer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
   reactExports.useEffect(() => {
     const savedTheme = window.localStorage.getItem("votc-ui-theme");
     const initialTheme = ["parchment", "knight", "ink"].includes(savedTheme) ? savedTheme : "knight";
@@ -24172,15 +24118,14 @@ function App() {
     document.documentElement.style.setProperty("--message-font-size", `${fontSize}rem`);
   }, [appSettings?.messageFontSize]);
   reactExports.useEffect(() => {
-    if (appSettings && appSettings.showSettingsOnStartup !== false && !showConfig) {
-      setShowConfig(true);
-    }
+    if (!appSettings || startupSettingsLoaded.current) return;
+    startupSettingsLoaded.current = true;
+    if (appSettings.showSettingsOnStartup !== false) setShowConfig(true);
   }, [appSettings]);
   reactExports.useEffect(() => {
     const cleanupChatEvent = window.electronAPI.onChatReset(() => {
       console.log("Chat reset - showing chat interface");
       setShowChat(true);
-      window.electronAPI?.setIgnoreMouseEvents(true);
     });
     return () => {
       cleanupChatEvent();
@@ -24203,7 +24148,6 @@ function App() {
       console.log("Hide chat event received - hiding both chat and config");
       setShowChat(false);
       setShowConfig(false);
-      window.electronAPI?.setIgnoreMouseEvents(true);
     });
     return () => {
       cleanupHideChat();
@@ -24213,21 +24157,10 @@ function App() {
     const cleanup = window.electronAPI?.onOverlayVisibilityChange((isVisible) => {
       console.log("Overlay visibility changed:", isVisible);
       setIsOverlayVisible(isVisible);
-      if (!isVisible) {
-        window.electronAPI?.setIgnoreMouseEvents(true);
-      }
     });
     return cleanup;
   }, []);
-  const toggleConfig = reactExports.useCallback(() => {
-    setShowConfig((prev) => {
-      const newState = !prev;
-      if (!newState && !showChat) {
-        window.electronAPI?.setIgnoreMouseEvents(true);
-      }
-      return newState;
-    });
-  }, [showChat]);
+  const toggleConfig = reactExports.useCallback(() => setShowConfig(value => !value), []);
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "App", style: { display: isOverlayVisible ? "block" : "none" }, children: [
     showChat && /* @__PURE__ */ jsxRuntimeExports.jsx(Chat, { onToggleConfig: toggleConfig }),
     showConfig && /* @__PURE__ */ jsxRuntimeExports.jsx(
@@ -24945,6 +24878,7 @@ await instance.use(initReactI18next).init({
 });
 v95Runtime = await createRendererRuntime({ i18n: instance, apis: { llmConfigAPI: window.llmConfigAPI, conversationAPI: window.conversationAPI } });
 v95Runtime.subscribe(({ preferences }) => {
+  document.documentElement.lang = preferences.uiLanguage;
   document.documentElement.setAttribute("data-v95-presentation", String(preferences.presentationEnabled));
 });
 window.addEventListener("beforeunload", () => v95Runtime.dispose(), { once: true });

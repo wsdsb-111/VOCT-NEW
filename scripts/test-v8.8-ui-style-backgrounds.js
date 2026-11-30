@@ -123,7 +123,7 @@ assert.ok(zhLegacyNav.includes('worldline: "世界书"'), "Chinese Worldline nav
 assert.ok(enLegacyNav.includes('worldline: "Worldline"'), "English Worldline navigation label must match its dictionary");
 
 assert.ok(preview.includes('href="resources/app/out/renderer/ui-comfort.css"'), "Preview must load the delivered reading layer");
-assert.match(comfort, /--ui-font: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif/);
+assert.match(comfort, /--ui-font: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif/);
 assert.match(comfort, /body \* \{ letter-spacing: 0 !important; \}/);
 assert.match(comfort, /font-size: var\(--message-font-size, 17px\)/, "User message font setting must remain authoritative");
 assert.match(comfort, /container-type: inline-size/);

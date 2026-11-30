@@ -2,6 +2,7 @@
 
 const { resolveProviderPromptProfile, resolvePromptLayoutId } = require("../prompts/provider-prompt-adapter");
 const { normalizeProviderUsage, normalizeUsage } = require("../providers/usage-normalization");
+const { normalizeFinishReason } = require("../providers/provider-result");
 const { projectProviderUsage } = require("./usage-analytics");
 const { CACHE_DIAGNOSTICS_V2_VERSION, fingerprintEffectiveParameters, projectCacheDiagnosticsV2, projectEffectiveBudget, summarizeCacheDiagnosticsV2 } = require("./cache-usage-reconciliation");
 const { projectMemoryAttemptDiagnostics, projectPairMemoryMetrics } = require("../memory-system/player-memory-diagnostics");
@@ -305,16 +306,17 @@ function createProviderDiagnostics({ fs, path, dataDir, settingsRepository, prov
       }
     }
 
-    retainEntries(entries) {
-      const retained = Array.isArray(entries) ? entries.slice(-DEFAULT_MAX_ENTRIES) : [];
-      while (retained.length > 1 && Buffer.byteLength(retained.map((entry) => JSON.stringify(entry)).join("\n") + "\n", "utf8") > DEFAULT_MAX_BYTES) retained.shift();
-      return retained;
-    }
-
     writeEntries(entries) {
+      const lines = [];
+      let bytes = 0;
+      for (let index = entries.length - 1; index >= Math.max(0, entries.length - DEFAULT_MAX_ENTRIES); index--) {
+        const line = JSON.stringify(entries[index]) + "\n";
+        bytes += Buffer.byteLength(line, "utf8");
+        if (lines.length && bytes > DEFAULT_MAX_BYTES) break;
+        lines.push(line);
+      }
       fs.mkdirSync(dataDir, { recursive: true });
-      const content = this.retainEntries(entries).map((entry) => JSON.stringify(entry)).join("\n");
-      fs.writeFileSync(filePath, content ? `${content}\n` : "", "utf8");
+      fs.writeFileSync(filePath, lines.reverse().join(""), "utf8");
     }
 
     append(entry) {
@@ -376,6 +378,8 @@ function createProviderDiagnostics({ fs, path, dataDir, settingsRepository, prov
         completedAt,
         outcome: metadata.generationStatus
       }) : null;
+      const finishReason = response?.finish_reason ?? response?.finishReason ?? response?.finish?.raw ?? null;
+      const truncated = metadata.generationStatus === "TRUNCATED" || normalizeFinishReason(finishReason).normalized === "LENGTH";
       const entry = {
         timestamp: new Date().toISOString(),
         provider: diagnosticProvider || null,
@@ -397,10 +401,10 @@ function createProviderDiagnostics({ fs, path, dataDir, settingsRepository, prov
         activeRawMessageCount: metadata.activeRawMessageCount ?? null,
         rollingSegmentCount: metadata.rollingSegmentCount ?? null,
         cacheEpoch: metadata.cacheEpoch ?? null,
-        finishReason: response?.finish_reason ?? response?.finishReason ?? null,
-        truncated: ["length", "max_tokens", "max_output_tokens"].includes(response?.finish_reason ?? response?.finishReason),
+        finishReason,
+        truncated,
         continuationAttempt: metadata.continuationAttempt ?? 0,
-        actionDeferred: requestType === "chat" && ["length", "max_tokens", "max_output_tokens"].includes(response?.finish_reason ?? response?.finishReason),
+        actionDeferred: diagnosticRequestType === "chat" && truncated,
         alignmentStatus: realRequestDiff?.alignmentStatus || null,
         realRequestDiff,
         cacheDiagnosticsV2,

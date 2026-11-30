@@ -1,9 +1,9 @@
-import { createUiTranslator, normalizeUiLanguage } from "../i18n/index.js";
+import { createUiTranslator, normalizeUiLanguage, toRendererLanguage, UI_LANGUAGES } from "../i18n/index.js";
 import { createContractError } from "../contracts/errors.v1.js";
 import { createEventSubscriptions } from "../ipc/event-subscriptions.js";
 import { createRendererIpcClient } from "../ipc/renderer-ipc-client.js";
 
-const LANGUAGE_VALUES = new Set(["zh-CN", "en-US"]);
+const LANGUAGE_VALUES = new Set(UI_LANGUAGES);
 const writeLocksByApi = new WeakMap();
 
 function isObject(value) {
@@ -75,10 +75,7 @@ export async function createRendererRuntime({ i18n, apis = {} } = {}) {
   const subscriptions = createEventSubscriptions();
   const locks = writeLockMap(apis.llmConfigAPI);
   const runtimeId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const translators = {
-    "zh-CN": createUiTranslator(i18n, "zh-CN"),
-    "en-US": createUiTranslator(i18n, "en-US")
-  };
+  const translators = Object.fromEntries(UI_LANGUAGES.map(locale => [locale, createUiTranslator(i18n, locale)]));
   const listeners = new Set();
   const contextListeners = new Set();
   let uiLanguage = "zh-CN";
@@ -231,7 +228,7 @@ export async function createRendererRuntime({ i18n, apis = {} } = {}) {
       ? preferences.promptLanguage : "unknown";
     promptLanguageSource = typeof preferences.promptLanguageSource === "string" && preferences.promptLanguageSource.length <= 64
       ? preferences.promptLanguageSource : (promptLanguage === "unknown" ? "unknown" : "legacy-action-language");
-    try { await i18n.changeLanguage(uiLanguage === "zh-CN" ? "zh" : "en"); } catch (_ignored) { }
+    try { await i18n.changeLanguage(toRendererLanguage(uiLanguage)); } catch (_ignored) { }
     await syncContext();
   }
 
@@ -277,7 +274,7 @@ export async function createRendererRuntime({ i18n, apis = {} } = {}) {
       });
       if (!Object.is(readback, expectedReadback)) return markUnknown(lock, result);
       if (field === "uiLanguage") {
-        await i18n.changeLanguage(value === "zh-CN" ? "zh" : "en");
+        await i18n.changeLanguage(toRendererLanguage(value));
         uiLanguage = value;
         currentTranslator = translators[value];
       } else {

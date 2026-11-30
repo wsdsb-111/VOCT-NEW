@@ -70,10 +70,16 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
     };
     const clone = value => JSON.parse(JSON.stringify(value));
     const read = (api, method) => state.readCalls.push(api + "." + method);
+    const eventHandlers = new Map();
     const subscribe = (api, method) => callback => {
-      state.eventSubscriptions.push(api + "." + method);
-      return () => {};
+      const name = api + "." + method;
+      state.eventSubscriptions.push(name);
+      if (!eventHandlers.has(name)) eventHandlers.set(name, new Set());
+      eventHandlers.get(name).add(callback);
+      return () => eventHandlers.get(name).delete(callback);
     };
+    state.fire = (name, payload) => eventHandlers.get(name)?.forEach(callback => callback(payload));
+    state.ignoreMouse = [];
     const effects = {
       conversationAPI: new Set([
         "sendMessage", "reset", "cancelStream", "pauseConversation", "resumeConversation",
@@ -133,8 +139,8 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
       isActive: true
     };
     const entries = [
-      { type: "message", role: "npc", name: "Mock courtier", content: "A harmless local conversation fixture.", datetime: "867-01-01T00:00:00.000Z" },
-      { type: "action-approval", action: { actionTitle: "Mock action", targetCharacterName: "Mock target" },
+      { id: 0, type: "message", role: "assistant", name: "Mock courtier", content: "A harmless local conversation fixture.", datetime: "867-01-01T00:00:00.000Z" },
+      { id: 1, type: "action-approval", action: { actionTitle: "Mock action", targetCharacterName: "Mock target" },
         lifecycle: { status: "ACKNOWLEDGED", effectState: "UNKNOWN" }, datetime: "867-01-01T00:00:00.000Z" }
     ];
     const scope = { conversationId: "fixture-conversation", campaignToken: "fixture-campaign", sourceSnapshotId: "fixture-snapshot" };
@@ -183,6 +189,13 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
       getUiContext: async () => { read("conversationAPI", "getUiContext"); return clone(context); },
       getConversationEntries: async () => { read("conversationAPI", "getConversationEntries"); return clone(entries); },
       getActiveConversationData: async () => { read("conversationAPI", "getActiveConversationData"); return null; },
+      getContextUsage: async () => null,
+      getConversationState: async () => {
+        read("conversationAPI", "getConversationState");
+        return { isPaused: false, queueLength: 2, presence: { canManage: false, participants: [
+          { id: 2, name: "Mock first", status: "present" }, { id: 3, name: "Mock second", status: "present" }
+        ] } };
+      },
       getSummariesDashboardData: async () => {
         read("conversationAPI", "getSummariesDashboardData");
         return { summaries: [{ ownerName: "Mock player", counterpartName: "Mock courtier", summaries: [
@@ -246,7 +259,8 @@ function mockPreloadSource({ presentationEnabled = false } = {}) {
     });
     const electronAPI = api("electronAPI", {
       getAppVersion: async () => "V9.5 UI fixture",
-      setIgnoreMouseEvents: () => {},
+      setIgnoreMouseEvents: ignore => state.ignoreMouse.push(ignore),
+      onToggleMinimize: subscribe("electronAPI", "onToggleMinimize"),
       onChatReset: subscribe("electronAPI", "onChatReset"),
       onToggleSettings: subscribe("electronAPI", "onToggleSettings"),
       onHideChat: subscribe("electronAPI", "onHideChat"),
@@ -353,7 +367,7 @@ async function selectLanguage(browser, code) {
     return true;
   })()`);
   assert.equal(result, true, `expected language option ${code}`);
-  const language = code === "EN" ? "en-US" : "zh-CN";
+  const language = code === "EN" ? "en-US" : code === "ZH" ? "zh-CN" : code.toLowerCase();
   await browser.waitFor(`window.__v95RendererUiFixture.uiLanguage === ${JSON.stringify(language)} && !document.querySelector('.language-dropdown')`);
 }
 
@@ -421,6 +435,12 @@ async function main() {
     await selectLanguage(browser, "EN");
     assert.equal(await browser.evaluate(`document.activeElement === document.querySelector('.v95-language-settings input[type="checkbox"]')`), true,
       "UI language rerender should preserve focus on the settings input");
+    for (const [code, label] of [["FR", "Optimisation"], ["DE", "Optimierung"], ["ES", "Optimización"],
+      ["PL", "Optymalizacja"], ["RU", "Оптимизация"], ["JA", "最適化"], ["KO", "최적화"]]) {
+      await selectLanguage(browser, code);
+      await browser.waitFor(`document.documentElement.lang === ${JSON.stringify(code.toLowerCase())}
+        && document.querySelector('.config-header').innerText.includes(${JSON.stringify(label)})`);
+    }
     await selectLanguage(browser, "ZH");
     assert.equal(await browser.evaluate("window.__v95RendererUiFixture.presentationEnabled"), true);
 
@@ -479,6 +499,51 @@ async function main() {
     assert(fixtureState.providerSelections.length > 0 && fixtureState.providerSelections.every(value => value === "player2"),
       "startup provider selection remains its initial mock default");
     assert(browser.requests.every(url => new URL(url).origin === origin || url.startsWith("data:image/")), "the production page should load only local static assets or bundled inline images");
+    await browser.evaluate("window.__v95RendererUiFixture.fire('electronAPI.onChatReset')");
+    await browser.waitFor("document.querySelector('.chat-input') && document.querySelector('.conversation-presence-list')").catch(async error => {
+      throw new Error(error.message + " " + JSON.stringify({ errors: browser.errors, console: browser.consoleErrors,
+        calls: await browser.evaluate("window.__v95RendererUiFixture?.unexpectedCalls") }));
+    });
+    const inputCenter = await browser.evaluate(`(() => {
+      const { x, y, width, height } = document.querySelector('.chat-input').getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    })()`);
+    await browser.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...inputCenter });
+    await clickSelector(browser, ".config-close-button");
+    await browser.waitFor("!document.querySelector('.config-panel-container') && document.activeElement === document.querySelector('.chat-input')");
+    assert.equal(await browser.evaluate("window.__v95RendererUiFixture.ignoreMouse.at(-1)"), false);
+    await browser.send("Input.insertText", { text: "输入草稿" });
+    await browser.waitFor("document.querySelector('.chat-input').value === '输入草稿'");
+    const stableCount = await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      const event = "conversationAPI.onConversationUpdate";
+      const old = Array.from({ length: 80 }, (_, id) => ({ id, type: "message", role: "assistant",
+        name: "Mock courtier", content: "History " + id, datetime: "1066-01-01" }));
+      const stream = { id: 80, type: "message", role: "assistant", name: "Mock first", isStreaming: true,
+        streamStatus: "generating", datetime: "1066-01-01", content: "Fragment -1.\\n\\n" };
+      state.fire(event, [...old, stream]);
+      state.streamFixture = { event, old, stream };
+      return old.length;
+    })()`);
+    assert.equal(stableCount, 80);
+    await browser.waitFor("document.querySelector('.messages').textContent.includes('Fragment -1')").catch(async error => {
+      throw new Error(error.message + " " + JSON.stringify({ errors: browser.errors, console: browser.consoleErrors,
+        rendered: await browser.evaluate("document.querySelector('.messages')?.textContent.slice(-200)") }));
+    });
+    await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      const { event, old, stream } = state.streamFixture;
+      state.savedOldDom = document.querySelector('.messages .markdown-content').firstChild;
+      state.stateReadsBeforeStream = state.readCalls.filter(key => key === "conversationAPI.getConversationState").length;
+      for (let i = 0; i < 30; i++) state.fire(event, [...old, { ...stream, content: "Fragment " + i + ".\\n\\n" }]);
+    })()`);
+    await browser.waitFor("document.querySelector('.messages').textContent.includes('Fragment 29')");
+    assert.equal(await browser.evaluate(`(() => {
+      const state = window.__v95RendererUiFixture;
+      return state.savedOldDom === document.querySelector('.messages .markdown-content').firstChild
+        && state.stateReadsBeforeStream === state.readCalls.filter(key => key === "conversationAPI.getConversationState").length
+        && document.querySelector('.chat-input').value === "输入草稿" && !document.querySelector('.chat-input').disabled;
+    })()`), true, "stream chunks preserve earlier content, text entry, and avoid repeated presence reads");
     assert.deepEqual(browser.errors, [], "the production bundle should boot without runtime exceptions");
     assert.deepEqual(browser.consoleErrors, [], "the production renderer should not log console errors");
     assert.deepEqual(browser.failedRequests, [], "the production entry should load all local assets successfully");

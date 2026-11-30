@@ -8,14 +8,14 @@ html[data-v95-presentation="true"] {
 
 html[data-votc-theme="parchment"][data-v95-presentation="true"] {
   --ui-text: #3d2d20;
-  --ui-muted: #715e47;
-  --ui-accent: #80532f;
+  --ui-muted: #594633;
+  --ui-accent: #704323;
   --ui-line: #bfaa84;
   --ui-field: #fbf3e0;
   --ui-surface: #f1e5cb;
   --ui-hover: #e6d5b4;
   --ui-selected: #68482d;
-  --votc-content-overlay: linear-gradient(rgba(250, 245, 230, 0.22), rgba(236, 225, 202, 0.28));
+  --votc-content-overlay: linear-gradient(rgba(250, 245, 230, 0.82), rgba(236, 225, 202, 0.85));
   --v95-integration-selected-bg: #68482d;
   --v95-integration-selected-text: #fff8e9;
   --v95-integration-focus: #8e4435;
@@ -27,7 +27,7 @@ html[data-votc-theme="knight"][data-v95-presentation="true"] {
   --ui-field: #252629;
   --ui-surface: #242629;
   --ui-hover: #36383a;
-  --votc-content-overlay: linear-gradient(rgba(22, 24, 28, 0.24), rgba(15, 17, 21, 0.30));
+  --votc-content-overlay: linear-gradient(rgba(22, 24, 28, 0.80), rgba(15, 17, 21, 0.84));
   --v95-integration-selected-bg: #d7b66f;
   --v95-integration-selected-text: #1b1915;
   --v95-integration-focus: #f0ce7c;
@@ -36,7 +36,7 @@ html[data-votc-theme="knight"][data-v95-presentation="true"] {
 html[data-votc-theme="ink"][data-v95-presentation="true"] {
   --ui-field: #f4f3e9;
   --ui-surface: #e9ece1;
-  --votc-content-overlay: linear-gradient(rgba(241, 242, 231, 0.18), rgba(226, 231, 217, 0.24));
+  --votc-content-overlay: linear-gradient(rgba(241, 242, 231, 0.81), rgba(226, 231, 217, 0.85));
   --v95-integration-selected-bg: #365b50;
   --v95-integration-selected-text: #f6f5eb;
   --v95-integration-focus: #42665b;
@@ -48,7 +48,7 @@ html[data-votc-theme][data-v95-presentation="true"] :is(.config-main-content, .m
 }
 html[data-votc-theme][data-v95-presentation="true"] .config-header {
   color: var(--ui-text);
-  background-color: color-mix(in srgb, var(--ui-surface) 22%, transparent);
+  background-color: color-mix(in srgb, var(--ui-surface) 88%, transparent);
   background-image: none;
 }
 html[data-votc-theme][data-v95-presentation="true"] .court-theme-switcher[data-theme-label]::before {

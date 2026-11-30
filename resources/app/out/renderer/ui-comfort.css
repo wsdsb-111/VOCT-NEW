@@ -1,8 +1,8 @@
 /* Shared reading and control layer; theme artwork and runtime sizing stay intact. */
 :root[data-votc-theme] {
-  --ui-font: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
-  --ui-text: #293c36;
-  --ui-muted: #53635c;
+  --ui-font: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --ui-text: #1e3228;
+  --ui-muted: #41534a;
   --ui-accent: #45665a;
   --ui-line: #a4b0a7;
   --ui-field: #f1f3ed;
@@ -24,8 +24,8 @@
 }
 
 :root[data-votc-theme="knight"] {
-  --ui-text: #dedfd8;
-  --ui-muted: #b6bdb4;
+  --ui-text: #f0ede4;
+  --ui-muted: #c6cbc2;
   --ui-accent: #cbb88f;
   --ui-line: #68685d;
   --ui-field: #292b2c;
@@ -39,8 +39,8 @@
 }
 
 :root[data-votc-theme="ink"] {
-  --ui-text: #283c37;
-  --ui-muted: #53645e;
+  --ui-text: #20382e;
+  --ui-muted: #40554b;
   --ui-accent: #42665b;
   --ui-line: #9daea4;
   --ui-field: #edf1e9;
@@ -363,3 +363,34 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-votc-theme] :is(button, input, textarea) { transition: none; }
 }
+
+html:lang(zh)[data-votc-theme] {
+  --ui-font: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+}
+html:lang(ja)[data-votc-theme] { --ui-font: "Yu Gothic UI", Meiryo, "Segoe UI", sans-serif; }
+html:lang(ko)[data-votc-theme] { --ui-font: "Malgun Gothic", "Segoe UI", sans-serif; }
+
+:root[data-votc-theme] .chat-input { caret-color: var(--ui-text); }
+:root[data-votc-theme] .config-panel-container :is(.app-version, .optimization-note, .optimization-metric > span,
+  .optimization-capability > span, .memory-health-card > span),
+:root[data-votc-theme] .chat-box :is(.stream-status, .conversation-presence-busy, .conversation-presence-status) {
+  color: var(--ui-muted);
+  opacity: 1;
+  text-shadow: none;
+}
+:root[data-votc-theme] .config-panel-container .optimization-capability-details > summary,
+:root[data-votc-theme] .config-panel-container .optimization-metric.warning strong {
+  color: var(--ui-warning);
+  text-shadow: none;
+  font-weight: 650;
+}
+:root[data-votc-theme] .config-panel-container .optimization-metric.success strong { color: var(--ui-success); }
+:root[data-votc-theme] .optimization-table-wrap table { font-variant-numeric: tabular-nums; }
+:root[data-votc-theme] .optimization-table-wrap td { color: var(--ui-text); background-color: var(--ui-field); }
+:root[data-votc-theme] .optimization-table-wrap th {
+  color: #fff9ee;
+  background-color: var(--ui-selected);
+  font-weight: 650;
+  text-shadow: none;
+}
+:root[data-votc-theme] .language-list .lang-name { overflow-wrap: anywhere; }

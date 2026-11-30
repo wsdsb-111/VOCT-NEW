@@ -4,7 +4,7 @@ const { fingerprint, planSeal, validatePromptPlan } = require("./prompt-plan-con
 const { serializePromptPlan } = require("./prompt-plan-serializer");
 const { calculatePlanPrefix } = require("./prompt-plan-prefix");
 
-const REVISION = "v9_8_4_glm_append_1";
+const REVISION = "v9_9_glm_append_2";
 
 // A receipt contains only opaque hashes and declared message indices. Every byte
 // sent still comes from this turn's authorized plan, never a prior payload.
@@ -31,7 +31,10 @@ function prepareGlmAppendLayout(build, config, previous, { disabled = false } = 
     const refreshable = message.role === "system" && block.messages.length === 1
       && (block.id === "action-confirmed-context" && block.legacyType === "action_confirmed_context" && block.kind === "CURRENT_TURN"
         || block.id === "responder-family-facts" && block.legacyType === "responder_family_facts" && block.kind === "DYNAMIC_WORLDLINE");
-    rows.push({ ref, hash, group, history, refreshable, instruction: block.legacyType === "instruction", role: message.role });
+    const turnContext = message.role === "system" && block.messages.length === 1
+      && (block.id === "memory-roleplay-turn-timing" && block.legacyType === "memory_roleplay_turn_timing" && block.kind === "QUERY_DYNAMIC_MEMORY"
+        || block.id === "worldline-coverage-patch" && block.legacyType === "worldline_coverage_patch" && block.kind === "DYNAMIC_WORLDLINE");
+    rows.push({ ref, hash, group, history, refreshable, turnContext, instruction: block.legacyType === "instruction", role: message.role });
   }
   // Keep the response instruction (and any configured suffix) at the end. In
   // multi-NPC turns the newest historical message may belong to another NPC.
@@ -45,7 +48,7 @@ function prepareGlmAppendLayout(build, config, previous, { disabled = false } = 
     && beforeInstruction.every(row => row.history || row.role === "system");
   // These current-turn facts may be added, replaced or removed. Keep them on the
   // request side of the reuse boundary from the first eligible turn.
-  const refreshed = safeToMove ? beforeInstruction.filter((row, index) => index > lastHistory && row.refreshable) : [];
+  const refreshed = safeToMove ? beforeInstruction.filter((row, index) => row.turnContext || index > lastHistory && row.refreshable) : [];
   const refreshedRows = new Set(refreshed);
   const reusableRows = beforeInstruction.filter(row => !refreshedRows.has(row));
   const tail = [...refreshed, ...responseTail];

@@ -1859,6 +1859,14 @@ class Conversation {
       );
       let chatCachedTokens = null;
       if (settingsRepository.getGlobalStreamSetting() && typeof result === "object" && typeof result[Symbol.asyncIterator] === "function") {
+        let streamUpdateTimer = null;
+        let lastStreamUpdate = 0;
+        const publishStreamText = () => {
+          streamUpdateTimer = null;
+          if (controller.signal.aborted || !this.isResponseCurrent(responseState, npc)) return;
+          lastStreamUpdate = Date.now();
+          this.emitUpdate();
+        };
         try {
           const streamIterator = result;
           let finalResponse = null;
@@ -1876,13 +1884,19 @@ class Conversation {
               this.emitUpdate();
             }
             if (chunk.delta?.content) {
+              const enteringStream = requestPhase !== "streaming";
               placeholder.streamStatus = "generating";
               placeholder.content += chunk.delta.content;
-              this.emitUpdate();
-              const enteringStream = requestPhase !== "streaming";
+              const remaining = 40 - (Date.now() - lastStreamUpdate);
+              if (enteringStream || remaining <= 0 && streamUpdateTimer == null) publishStreamText();
+              else if (streamUpdateTimer == null) streamUpdateTimer = setTimeout(publishStreamText, remaining);
               requestPhase = "streaming";
               publishContextUsage("streaming", enteringStream);
             }
+          }
+          if (streamUpdateTimer !== null) {
+            clearTimeout(streamUpdateTimer);
+            publishStreamText();
           }
           streamCompleted = true;
           const outcome = validateGenerationOutcome(finalResponse);
@@ -1904,6 +1918,8 @@ class Conversation {
             throw streamError;
           }
           throw streamError;
+        } finally {
+          clearTimeout(streamUpdateTimer);
         }
         if (!this.isResponseCurrent(responseState, npc)) throw new Error("AbortError: Message cancelled");
         placeholder.isStreaming = false;

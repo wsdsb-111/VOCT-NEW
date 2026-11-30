@@ -73,6 +73,20 @@ const persisted = fs.readFileSync(path.join(tempDir, "provider-diagnostics.jsonl
 assert.doesNotMatch(persisted, /SECRET_SYSTEM_TEXT|SECRET_USER_TEXT|fixture-key|never stored/);
 assert.match(persisted, /real_request_diff_v1/);
 assert.strictEqual(service.exportRealRequestDiff(50).success, true);
+for (const [finish, generationStatus, truncated] of [["LENGTH", undefined, true], ["max_tokens_reached", undefined, true],
+  ["UNKNOWN", "TRUNCATED", true], ["STOP", "COMPLETE", false], ["UNKNOWN", "CANCELLED", false]]) {
+  const result = service.recordResponse({ provider: "zhipu", model: "glm-5.3-flash", requestType: "chat",
+    response: { finish_reason: finish }, metadata: { generationStatus } });
+  assert.strictEqual(result.truncated, truncated, `truncation for ${finish}/${generationStatus}`);
+  assert.strictEqual(result.actionDeferred, truncated);
+}
+const diagnosticsFile = path.join(tempDir, "provider-diagnostics.jsonl");
+service.writeEntries(Array.from({ length: 20 }, (_, index) => ({ index, sample: "界".repeat(250_000) })));
+assert(fs.statSync(diagnosticsFile).size <= 10 * 1024 * 1024);
+const retained = service.readEntries();
+assert.equal(retained.at(-1).index, 19);
+assert.equal(retained.length, 13);
+
 fs.rmSync(tempDir, { recursive: true, force: true });
 
 const renderer = fs.readFileSync(rendererPath, "utf8");
