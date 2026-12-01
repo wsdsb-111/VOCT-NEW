@@ -12,11 +12,11 @@
     "verifiedVersions": []
   },
   "fileCount": 97,
-  "totalBytes": 13001908,
+  "totalBytes": 13001519,
   "treeHashRule": "SHA-256 of UTF-8 relativePath + NUL + decimal size + NUL + lowercase file SHA-256 + LF, sorted by relativePath.localeCompare(en).",
-  "sourceRevision": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
-  "modPayloadTreeSha256": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
-  "artifactSha256": "92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259",
+  "sourceRevision": "260ddfc88c228bacd5cb0cb27f1e677e38513e37479d46384f318aa7001720bd",
+  "modPayloadTreeSha256": "260ddfc88c228bacd5cb0cb27f1e677e38513e37479d46384f318aa7001720bd",
+  "artifactSha256": "260ddfc88c228bacd5cb0cb27f1e677e38513e37479d46384f318aa7001720bd",
   "artifactHashScope": "mod-payload-tree; no archive or ZIP is implied",
   "files": [
     {
@@ -251,8 +251,8 @@
     },
     {
       "relativePath": "gui/custom_gui/talk_window_v2.gui",
-      "size": 2436,
-      "sha256": "f335c8628f4fb50178017978c4988709d5ce35f29f631c5f840b17c4af93d000"
+      "size": 2047,
+      "sha256": "042a31206ecc90d74e8d6acee6ce8f399a989660626d3de4e22701cfd2225596"
     },
     {
       "relativePath": "gui/custom_gui/votc_letter.gui",

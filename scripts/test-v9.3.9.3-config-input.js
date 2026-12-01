@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const events = require("node:events");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -113,8 +114,10 @@ for (const file of ["src/app/main/main.js", "resources/app/out/main/main.js"]) {
   assert(start >= 0 && end > start);
   const listeners = new Map();
   const calls = [];
+  let pinCalls = 0;
   const window = { isDestroyed: () => false, webContents: { send() {} },
-    setAlwaysOnTop() {}, setIgnoreMouseEvents: (...args) => calls.push(args), on() {} };
+    isAlwaysOnTop: () => pinCalls > 0, setAlwaysOnTop() { pinCalls++; },
+    setIgnoreMouseEvents: (...args) => calls.push(args), on: (event, callback) => listeners.set(event, callback) };
   const monitor = { on: (event, callback) => listeners.set(event, callback), start() {} };
   vm.runInNewContext(`${main.slice(start, end)}\nsetupFocusMonitoring(window);`, { window, focusMonitor: monitor });
   listeners.get("overlay-state-changed")(true);
@@ -123,6 +126,9 @@ for (const file of ["src/app/main/main.js", "resources/app/out/main/main.js"]) {
   assert.equal(calls.at(-1)[0], true);
   listeners.get("overlay-state-changed")(true);
   assert.equal(calls.length, 1, `${file}: returning from another app must leave panel hit-testing to the renderer`);
+  listeners.get("focus")();
+  listeners.get("focus")();
+  assert.equal(pinCalls, 1, `${file}: focus changes must not repeatedly change native window z-order`);
 }
 for (const file of ["../src/app/main/window-manager", "../resources/app/out/main/window-manager"]) {
   const windowManager = require(file);
@@ -140,4 +146,38 @@ for (const file of ["../src/app/main/window-manager", "../resources/app/out/main
   assert.equal(windowOptions.webPreferences.contextIsolation, true);
   assert.equal(windowOptions.webPreferences.nodeIntegration, false);
 }
-console.log("V9.3.9.3 config return input: PASS (close/shortcut/gear, stationary pointer, blank-space click-through, focus changes and background overlay)");
+async function verifyForegroundTransitions(file) {
+  const module = { exports: {} };
+  let time = 0;
+  let sample;
+  const source = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  vm.runInNewContext(source, { module, process, Date: { now: () => time }, console: { log() {} } });
+  const FocusMonitor = module.exports.createFocusMonitor({ events, activeWin: async () => sample,
+    electron: { app: { isPackaged: true, getName: () => "VOTC" } } });
+  const monitor = new FocusMonitor();
+  const transitions = [];
+  monitor.on("overlay-state-changed", state => transitions.push(state));
+  const poll = async (name) => {
+    time += 500;
+    sample = name ? { owner: { name } } : null;
+    await monitor.checkActiveWindow();
+  };
+  await poll("ck3.exe");
+  await poll("TextInputHost.exe");
+  await poll("VOTC");
+  assert.deepEqual(transitions, [true], `${file}: a transient input host must not hide the active overlay`);
+  await poll("Other app");
+  await poll(null);
+  await poll("Other app");
+  assert.deepEqual(transitions, [true], "an unavailable sample breaks the sequence of foreign foreground observations");
+  await poll("Other app");
+  await poll("VOTC");
+  assert.deepEqual(transitions, [true, false, true], "real switches still hide the overlay and return immediately");
+}
+
+(async () => {
+  for (const file of ["src/app/main/app/focus-monitor.js", "resources/app/out/main/app/focus-monitor.js"]) {
+    await verifyForegroundTransitions(file);
+  }
+  console.log("V9.3.9.3 config return input: PASS (input focus, click-through and stable foreground transitions)");
+})().catch(error => { console.error(error); process.exitCode = 1; });

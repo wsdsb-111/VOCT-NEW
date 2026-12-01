@@ -1092,18 +1092,19 @@ const setupIpcHandlers = () => {
   });
 };
 const setupFocusMonitoring = (window) => {
+  const ensureOnTop = () => {
+    if (!window.isAlwaysOnTop()) window.setAlwaysOnTop(true, "screen-saver");
+  };
   focusMonitor.on("overlay-state-changed", (isOverlay) => {
     if (!window || window.isDestroyed()) return;
     window.webContents.send("overlay-visibility-change", isOverlay);
     if (isOverlay) {
-      window.setAlwaysOnTop(true, "screen-saver");
+      ensureOnTop();
     } else {
       window.setIgnoreMouseEvents(true, { forward: true });
     }
   });
-  window.on("focus", () => {
-    window.setAlwaysOnTop(true, "screen-saver");
-  });
+  window.on("focus", ensureOnTop);
   focusMonitor.start();
 };
 electron.app.on("ready", async () => {

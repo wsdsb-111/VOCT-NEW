@@ -66,21 +66,4 @@ window = {
 		onclick = "[ExecuteConsoleCommand('GUI.ClearWidgets talk_window_v2 talk_window_counter')]"		
 	}
 	
-	#close window
-	hbox = {
-		name = "talk_window_counter"
-	
-		state = {
-			name = _show
-			trigger_on_create = yes
-			on_finish = "[ExecuteConsoleCommand('run votc.txt')]"
-		}
-	
-		state = {
-			name = _show2
-			trigger_on_create = yes
-			duration = 0.4
-			on_finish = "[ExecuteConsoleCommand('gui.createwidget gui/custom_gui/talk_window_v2.gui talk_window_counter')]"
-		}
-	}
 }

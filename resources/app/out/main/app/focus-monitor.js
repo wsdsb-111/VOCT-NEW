@@ -6,9 +6,8 @@ function createFocusMonitor({ events, activeWin, electron }) {
       super();
       this.pollingInterval = null;
       this.isOverlayMode = false;
-      this.lastStateChangeTime = 0;
+      this.foreignForegroundObserved = false;
       this.POLL_INTERVAL_MS = 500;
-      this.MIN_STATE_CHANGE_INTERVAL_MS = 200;
     }
     /**
      * Start monitoring the active window
@@ -31,6 +30,7 @@ function createFocusMonitor({ events, activeWin, electron }) {
       if (this.pollingInterval) {
         clearInterval(this.pollingInterval);
         this.pollingInterval = null;
+        this.foreignForegroundObserved = false;
         console.log("FocusMonitor: Stopped");
       }
     }
@@ -47,19 +47,23 @@ function createFocusMonitor({ events, activeWin, electron }) {
       try {
         const activeWindow = await activeWin();
         if (!activeWindow) {
+          this.foreignForegroundObserved = false;
           return;
         }
         const shouldBeOverlay = this.shouldBeInOverlayMode(activeWindow);
+        // One transient foreground sample must not hide a live text input.
+        if (this.isOverlayMode && !shouldBeOverlay && !this.foreignForegroundObserved) {
+          this.foreignForegroundObserved = true;
+          return;
+        }
+        this.foreignForegroundObserved = false;
         if (shouldBeOverlay !== this.isOverlayMode) {
-          const now = Date.now();
-          if (now - this.lastStateChangeTime >= this.MIN_STATE_CHANGE_INTERVAL_MS) {
-            this.isOverlayMode = shouldBeOverlay;
-            this.lastStateChangeTime = now;
-            console.log(`FocusMonitor: Overlay mode ${shouldBeOverlay ? "ENABLED" : "DISABLED"} (focused: ${activeWindow.owner.name})`);
-            this.emit("overlay-state-changed", shouldBeOverlay);
-          }
+          this.isOverlayMode = shouldBeOverlay;
+          console.log(`FocusMonitor: Overlay mode ${shouldBeOverlay ? "ENABLED" : "DISABLED"} (focused: ${activeWindow.owner.name})`);
+          this.emit("overlay-state-changed", shouldBeOverlay);
         }
       } catch (error) {
+        this.foreignForegroundObserved = false;
         if (error instanceof Error && !error.message.includes("EACCES")) {
           console.error("FocusMonitor: Error checking active window:", error);
         }

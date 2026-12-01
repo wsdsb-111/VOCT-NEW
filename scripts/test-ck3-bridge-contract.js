@@ -133,7 +133,7 @@ const canonicalFileList = [...modInputs.files]
   .map(file => `${file.relativePath}\0${file.size}\0${file.sha256}\n`)
   .join('');
 const payloadFingerprint = crypto.createHash('sha256').update(canonicalFileList, 'utf8').digest('hex');
-assert.equal(payloadFingerprint, '92a9347b75db889a53d51afc3e8401c01380e28acc0730d0bfd1695f397db259');
+assert.equal(payloadFingerprint, '260ddfc88c228bacd5cb0cb27f1e677e38513e37479d46384f318aa7001720bd');
 assert.equal(modInputs.sourceRevision, payloadFingerprint);
 assert.equal(modInputs.modPayloadTreeSha256, payloadFingerprint);
 assert.equal(modInputs.artifactSha256, payloadFingerprint);
@@ -167,6 +167,15 @@ for (let index = 0; index < activeWedding.length; index += 2) {
 }
 assert.match(activeWedding[2][3], /has_graphical_east_asia_culture_group_trigger/);
 assert.equal(activeWedding.at(-1)[3].trim(), '', 'a selected wedding scene always has a fallback without a culture or activity match');
+
+const guiRoot = path.join(REPOSITORY_ROOT, 'ck3-mod', 'gui');
+const dialogueGui = fs.readFileSync(path.join(guiRoot, 'custom_gui', 'talk_window_v2.gui'), 'utf8');
+const openingGui = fs.readFileSync(path.join(guiRoot, 'event_window_widgets', 'event_window_widget_talk_v2.gui'), 'utf8');
+const runtimeBridge = fs.readFileSync(path.join(guiRoot, 'custom_gui', 'votc_runtime_bridge.gui'), 'utf8');
+assert.doesNotMatch(dialogueGui, /gui\.createwidget|run votc\.txt|name\s*=\s*"talk_window_counter"/i,
+  'the visual dialogue window must never schedule its own recreation or consume the action carrier');
+assert.equal((openingGui.match(/gui\.createwidget gui\/custom_gui\/talk_window_v2\.gui talk_window_v2'/g) || []).length, 1);
+assert.equal((runtimeBridge.match(/run votc\.txt/g) || []).length, 1, 'the independent bridge retains the action carrier');
 
 for (const name of fixtureNames) {
   const fixture = readJson(path.join(contractRoot, 'fixtures', name));
